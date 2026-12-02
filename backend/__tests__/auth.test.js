@@ -7,6 +7,16 @@ jest.mock('../models/User', () => {
   User.findOne = jest.fn();
   return User;
 });
+
+jest.mock('../utils/transaction', () => ({
+  runWithTransaction: jest.fn(
+    async (transactionOperation, fallbackOperation) => {
+      return fallbackOperation();
+    }
+  )
+}));
+
+
 jest.mock('passport', () => ({
   authenticate: jest.fn((provider, options) => (req, res, next) => {
     if (typeof options === 'function') return options(null, req.testUser);
