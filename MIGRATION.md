@@ -66,4 +66,7 @@ If you encounter issues during migration, please open an issue on the [Dimsee Gi
 - Configure OAuth providers on the Express server. Previously linked accounts retain access. New accounts use provider identity and require a verified email. Email matches alone no longer link accounts.
 - New passwords require 12 characters and at most 72 UTF-8 bytes. Existing signin credentials stay valid. Password enrollment is available only to accounts without a password.
 - Refresh records migrate to digests on use. Coordinate a fleet rollout because older instances cannot read digest records written by newer instances.
-- Persisted React user objects are opt-in via `persistUser`. Authentication state comes from the server session.
+- React now hydrates from /me without reading or writing browser storage. Remove the old user key only if your application previously stored a Dimsee user there.
+- Old session cookies signed directly with the access key may need a new login. New presets configure JWT issuer and audience. Older tokens without those claims will be rejected when verification is enabled.
+- Legacy tokens without session IDs can remain valid until expiry if you retain the previous signing keys and omit claim checks. Rotate credentials at cutover if immediate invalidation is required. Avoid running old and new session implementations concurrently.
+- The standalone server loads dotenv. Applications importing the library must load environment settings before calling the factory.

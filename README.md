@@ -9,6 +9,10 @@
 
 Stand up a secure backend with a single `createAuthBackend()` call, drop an `<AuthForm />` into your React app, and you have working authentication in minutes. See [CONTRIBUTING.md](CONTRIBUTING.md) to get involved, [SECURITY.md](SECURITY.md) for the security policy, and [MFA.md](MFA.md) for planned MFA enrollment and recovery specifications.
 
+## Repository build
+
+The [deployment guide](docs/DEPLOYMENT.md) covers the prototype, production and scale presets, runtime audits, email sign-in, MongoDB references and session migration. These changes are ahead of npm 0.6.9. Use the [packed examples](examples/README.md) to test this checkout.
+
 ## Features
 
 ### Backend
@@ -254,7 +258,7 @@ The `createAuthBackend` function sets up and returns a fully configured Express 
 | `mongoUri`    | `string` | `'mongodb://localhost:27017/mern-auth'` | The connection string for your MongoDB database.                          |
 | `jwtSecret` | `string` | `JWT_SECRET` | Access-token signing secret. Production requires a random string of at least 32 bytes. |
 | `jwtRefreshSecret` | `string` | `JWT_REFRESH_SECRET` | Distinct refresh-token signing secret, also at least 32 bytes in production. |
-| `sessionSecret` | `string` | `SESSION_SECRET` or `jwtSecret` | Express session signing secret. |
+| `sessionSecret` | `string` | `SESSION_SECRET` or a derived session key | Express session signing secret. |
 | `trustProxy` | Express trust proxy setting | Unset | Match your actual reverse proxy topology to enable secure session cookies and client IP rate limiting. |
 | `corsOrigin`  | `string` | `'http://localhost:5173'`         | The origin to allow for CORS requests (your frontend URL).                  |
 | `cookieMaxAge`| `number` | `604800000` (7 days)              | The max age for the authentication cookie in milliseconds.                  |

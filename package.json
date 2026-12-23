@@ -29,11 +29,13 @@
     "MIGRATION.md",
     "CUSTOMIZATION.md",
     "llms.txt",
-    "scripts/dimsee.cjs"
+    "scripts/dimsee.cjs",
+    "docs/DEPLOYMENT.md",
+    "examples/README.md"
   ],
   "scripts": {
     "test": "jest --passWithNoTests",
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && npm run build:backend && npm run build:frontend",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && npm run build:backend && npm run build:frontend && node scripts/build-context.cjs",
     "build:backend": "babel backend -d dist/backend --env-name backend --ignore \"**/__tests__/**\"",
     "build:frontend": "babel frontend/src -d dist/frontend --env-name frontend --copy-files && babel frontend/src -d dist/frontend-cjs --env-name frontend-cjs --copy-files",
     "prepare": "husky install && npm run build",

@@ -9,3 +9,8 @@
 - [Migration notes](https://github.com/sidd190/Dimsee/blob/main/MIGRATION.md)
 
 Use `dimsee/backend` in Express and `dimsee/frontend` in React. Keep database credentials, OAuth credentials, and signing keys in the backend environment. Require an explicit frontend origin in production.
+
+- [Deployment presets, session lifecycle and magic links](https://github.com/sidd190/Dimsee/blob/main/docs/DEPLOYMENT.md)
+- [Packed consumer examples](https://github.com/sidd190/Dimsee/blob/main/examples/README.md)
+
+The repository build includes dist/llms-full.txt generated from package documentation. Check the installed version before using unreleased APIs.

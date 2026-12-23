@@ -18,5 +18,6 @@ flowchart LR
 - Signin uses the Passport local strategy and establishes an Express session. The route issues an access JWT and a distinct refresh JWT as HTTP-only cookies.
 - OAuth starts with a session-bound state value and an optional destination restricted to the configured frontend origin. Each app owns its provider registrations. Existing accounts are identified by their linked provider ID. New OAuth accounts require a verified email that is unused in Dimsee.
 - Refresh validates the JWT and atomically matches the active digest before replacing it. Older records containing an active raw token migrate on their next refresh. A retry with a stale credential receives 401. Clients should serialize refresh requests per session.
-- Signout clears the current browser cookies and revokes its active refresh credential. Previously issued access tokens can remain valid until their configured expiry.
-- The current model stores one active refresh token per user. For per-device sessions, use a separate session model with its own refresh lifecycle.
+- Each user holds at most 16 login records. A new login displaces the oldest when full. Each record has a session ID, a refresh digest and an expiry. Rotation checks and writes the same record atomically. A valid superseded token revokes that login, including credentials returned to a racing winner.
+- Signout revokes the active login. Passport and bearer checks consult MongoDB for current credentials. Legacy credentials without session IDs have different expiry behavior. See [migration notes](../MIGRATION.md).
+- The scale tier shares fixed-window counters across instances. See [deployment settings](DEPLOYMENT.md).
