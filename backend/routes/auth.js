@@ -1,4 +1,5 @@
 // backend/routes/auth.js - Authentication Routes
+const { createHash, randomUUID } = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
@@ -62,17 +63,24 @@ const resolveOAuthRedirect = (value, frontendUrl) => {
   }
 };
 
-const startOAuth = (provider, scope) => (req, res, next) => {
-  if (!req.app.locals.authConfig.enableOAuth) {
+const passportFor = (req) => req.app.locals.authPassport || passport;
+
+const requireOAuth = (provider) => (req, res, next) => {
+  const { enableOAuth, configuredProviders } = req.app.locals.authConfig;
+  if (!enableOAuth || configuredProviders?.[provider] === false) {
     return res.status(403).json({ success: false, message: 'OAuth is not enabled' });
   }
+  next();
+};
+
+const startOAuth = (provider, scope) => (req, res, next) => {
   const redirect = resolveOAuthRedirect(req.query.redirectUrl, req.app.locals.authConfig.corsOrigin);
   if (req.query.redirectUrl !== undefined && !redirect) {
     return res.status(400).json({ success: false, message: 'Invalid OAuth redirect URL' });
   }
   if (!req.session) return next(new Error('OAuth requires session middleware'));
   req.session.oauthRedirects = { ...req.session.oauthRedirects, [provider]: redirect };
-  passport.authenticate(provider, { scope })(req, res, next);
+  passportFor(req).authenticate(provider, { scope })(req, res, next);
 };
 
 // Capture the destination before Passport regenerates the session on login.
@@ -92,43 +100,36 @@ const finishOAuth = async (req, res, next) => {
   }
 };
 
-// Generate JWT token
-const generateToken = (userId, jwtSecret,expiresIn) => {
-  return jwt.sign({ userId }, jwtSecret, { expiresIn });
-};
+// Preserve legacy refresh records until their next successful rotation.
+const hashRefreshToken = (token) => createHash('sha256').update(token).digest('hex');
+const refreshFilter = (token) => ({ $in: [hashRefreshToken(token), token] });
 
-//generate refresh token
-const generateRefreshToken = (userId, jwtRefreshSecret,expiresIn) => {
-  return jwt.sign({userId},jwtRefreshSecret,{expiresIn});
-}
+const issueTokens = (userId, config) => ({
+  accessToken: jwt.sign({ userId }, config.jwtSecret, { expiresIn: config.jwtExpiry || '15m' }),
+  refreshToken: jwt.sign({ userId }, config.jwtRefreshSecret, {
+    expiresIn: config.jwtRefreshExpiry || '7d',
+    jwtid: randomUUID()
+  })
+});
 
-// Centralised cookie options so every auth cookie gets the same flags.
-const isProduction = () => process.env.NODE_ENV === 'production';
 const getCookieOptions = (maxAge) => ({
   httpOnly: true,
-  secure: isProduction(),
-  sameSite: isProduction() ? 'strict' : 'lax',
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
   ...(maxAge !== undefined && { maxAge })
 });
 
-// Helper function to set authentication cookies
+const writeAuthCookies = (res, tokens, maxAge) => {
+  res.cookie('authToken', tokens.accessToken, getCookieOptions(maxAge));
+  res.cookie('refreshToken', tokens.refreshToken, getCookieOptions(maxAge));
+};
+
 const setAuthCookies = async (req, res, user) => {
-  const { jwtSecret, jwtExpiry, jwtRefreshSecret, jwtRefreshExpiry, cookieMaxAge } = req.app.locals.authConfig;
-
-  const jwtExpiryFallback = jwtExpiry || '15m';
-  const jwtRefreshExpiryFallback = jwtRefreshExpiry || '7d';
-
-  // Generate tokens
-  const token = generateToken(user._id, jwtSecret, jwtExpiryFallback);
-  const refreshToken = generateRefreshToken(user._id, jwtRefreshSecret, jwtRefreshExpiryFallback);
-
-  // Update user's refresh token in DB
-  user.refreshToken = refreshToken;
-  await user.save({ validateBeforeSave: false }); // Important: set to false if your User model doesn't expect all fields to be present/valid after setting refreshToken
-
-  // Set cookies
-  res.cookie('authToken', token, getCookieOptions(cookieMaxAge));
-  res.cookie('refreshToken', refreshToken, getCookieOptions(cookieMaxAge));
+  const config = req.app.locals.authConfig;
+  const tokens = issueTokens(user._id, config);
+  user.refreshToken = hashRefreshToken(tokens.refreshToken);
+  await user.save({ validateBeforeSave: false });
+  writeAuthCookies(res, tokens, config.cookieMaxAge);
 };
 
 // Middleware to check if user is authenticated
@@ -200,22 +201,24 @@ router.get('/oauth-status', (req, res) => {
 });
 
 // Google OAuth routes
-router.get('/google', startOAuth('google', ['profile', 'email']));
+router.get('/google', requireOAuth('google'), startOAuth('google', ['profile', 'email']));
 
 router.get('/google/callback',
+  requireOAuth('google'),
   takeOAuthRedirect('google'),
-  passport.authenticate('google', { failureRedirect: '/login' }),
+  (req, res, next) => passportFor(req).authenticate('google', { failureRedirect: '/login' })(req, res, next),
   finishOAuth
 );
 
 // GitHub OAuth routes
 router.get('/github',
-  startOAuth('github', ['user:email'])
+  requireOAuth('github'), startOAuth('github', ['user:email'])
 );
 
 router.get('/github/callback',
+  requireOAuth('github'),
   takeOAuthRedirect('github'),
-  passport.authenticate('github', { failureRedirect: '/login' }),
+  (req, res, next) => passportFor(req).authenticate('github', { failureRedirect: '/login' })(req, res, next),
   finishOAuth
 );
 
@@ -246,8 +249,10 @@ router.post('/signup', validateBody(signupSchema), async (req, res) => {
       password
     });
 
+    const config = req.app.locals.authConfig;
+    const tokens = issueTokens(user._id, config);
+    user.refreshToken = hashRefreshToken(tokens.refreshToken);
     await user.save();
-    await setAuthCookies(req, res, user); // Set JWT and refresh tokens
     // Log in the user after signup
     req.login(user, (err) => {
       if (err) {
@@ -258,6 +263,7 @@ router.post('/signup', validateBody(signupSchema), async (req, res) => {
         });
       }
 
+      writeAuthCookies(res, tokens, config.cookieMaxAge);
       res.json({
         success: true,
         message: 'Signup successful',
@@ -265,6 +271,9 @@ router.post('/signup', validateBody(signupSchema), async (req, res) => {
       });
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ success: false, message: 'User already exists' });
+    }
     console.error('Signup error:', error);
     res.status(500).json({
       success: false,
@@ -276,7 +285,7 @@ router.post('/signup', validateBody(signupSchema), async (req, res) => {
 
 // Sign in route
 router.post('/signin', validateBody(signinSchema), (req, res, next) => {
-  passport.authenticate('local', async (err, user, info) => {
+  passportFor(req).authenticate('local', async (err, user, info) => {
     if (err) {
       return res.status(500).json({
         success: false,
@@ -292,8 +301,7 @@ router.post('/signin', validateBody(signinSchema), (req, res, next) => {
         errors: [{ field: 'general', message: info.message || 'Invalid credentials' }]
       });
     }
-    await setAuthCookies(req, res, user); // Set JWT and refresh tokens
-    req.login(user, (err) => {
+    req.login(user, async (err) => {
       if (err) {
         return res.status(500).json({
           success: false,
@@ -302,107 +310,61 @@ router.post('/signin', validateBody(signinSchema), (req, res, next) => {
         });
       }
 
-      res.json({
-        success: true,
-        message: 'Login successful',
-        user: user.toJSON()
-      });
+      try {
+        await setAuthCookies(req, res, user);
+        res.json({ success: true, message: 'Login successful', user: user.toJSON() });
+      } catch (error) {
+        req.logout(() => next(error));
+      }
     });
   })(req, res, next);
 });
 
-// Sign out route
-router.post('/signout', (req, res) => {
-  req.logout((err) => {
-    if (err) {
-      return res.status(500).json({
-        success: false,
-        message: 'Error signing out'
-      });
-    }
-    // Clear cookies
+// Clear the active refresh credential only if it belongs to this request.
+router.post('/signout', (req, res, next) => {
+  const refreshToken = req.cookies?.refreshToken;
+  req.logout(async (error) => {
+    if (error) return next(error);
     res.clearCookie('authToken', getCookieOptions());
     res.clearCookie('refreshToken', getCookieOptions());
-    
-    res.json({
-      success: true,
-      message: 'Signed out successfully'
-    });
+    try {
+      if (typeof refreshToken === 'string' && refreshToken) {
+        await User.updateOne({ refreshToken: refreshFilter(refreshToken) }, { $unset: { refreshToken: 1 } });
+      }
+      res.json({ success: true, message: 'Signed out successfully' });
+    } catch (error) {
+      next(error);
+    }
   });
 });
 
-// Refresh token route
-// This route does NOT require isAuthenticated, as it's meant to obtain new tokens even if the access token has expired.
-router.post('/refresh-token', async (req, res) => {
-  const incomingRefreshToken = req.cookies?.refreshToken || req.body.refreshToken;
+router.post('/refresh-token', async (req, res, next) => {
+  const token = req.cookies?.refreshToken || req.body?.refreshToken;
+  const config = req.app.locals.authConfig;
+  const reject = () => res.status(401).json({ success: false, message: 'Invalid refresh token' });
+  if (typeof token !== 'string' || !token) return reject();
 
-  if (!incomingRefreshToken) {
-    return res.status(401).json({
-      success: false,
-      message: 'Unauthorized Request: Refresh token missing',
-      errors: [{ field: 'general', message: 'Unauthorized Request' }]
-    });
+  let userId;
+  try {
+    ({ userId } = jwt.verify(token, config.jwtRefreshSecret, { algorithms: ['HS256'] }));
+  } catch {
+    return reject();
   }
+  if (typeof userId !== 'string' || !userId) return reject();
 
   try {
-    const decodedToken = jwt.verify(incomingRefreshToken, req.app.locals.authConfig.jwtRefreshSecret);
+    const tokens = issueTokens(userId, config);
+    // An expected-value update allows only one rotation to win, including on standalone MongoDB.
+    const result = await User.updateOne(
+      { _id: userId, refreshToken: refreshFilter(token) },
+      { $set: { refreshToken: hashRefreshToken(tokens.refreshToken) } }
+    );
+    if (result.modifiedCount !== 1) return reject();
 
-    // Ensure the payload has userId
-    if (!decodedToken || !decodedToken.userId) {
-        return res.status(401).json({
-            success: false,
-            message: 'Invalid Refresh Token payload',
-            errors: [{ field: 'general', message: 'Invalid Refresh Token' }]
-        });
-    }
-
-    const user = await User.findById(decodedToken.userId); 
-
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid Refresh Token: User not found',
-        errors: [{ field: 'general', message: 'Invalid Refresh Token' }]
-      });
-    }
-
-    // Refresh token rotation with reuse detection 
-    if (user.refreshToken !== incomingRefreshToken) {
-        user.refreshToken = null; // Invalidate the stored refresh token to force re-login
-        await user.save({ validateBeforeSave: false }); 
-        return res.status(401).json({
-            success: false,
-            message: 'Refresh token invalid or reused. Please log in again.',
-            errors: [{ field: 'general', message: 'Refresh token invalid or reused.' }]
-        });
-    }
-
-    // Generate new access and refresh tokens
-    const newAccessToken = generateToken(user._id, req.app.locals.authConfig.jwtSecret, req.app.locals.authConfig.jwtExpiry || '15m');
-    const newRefreshToken = generateRefreshToken(user._id, req.app.locals.authConfig.jwtRefreshSecret, req.app.locals.authConfig.jwtRefreshExpiry || '7d');
-
-    // Update the user's refresh token in the database with the new one
-    user.refreshToken = newRefreshToken;
-    await user.save({ validateBeforeSave: false });
-
-    // Set the new tokens in cookies
-    const { cookieMaxAge } = req.app.locals.authConfig;
-    res.cookie('authToken', newAccessToken, getCookieOptions(cookieMaxAge));
-    res.cookie('refreshToken', newRefreshToken, getCookieOptions(cookieMaxAge));
-
-    res.json({
-      success: true,
-      message: 'Tokens refreshed successfully',
-      accessToken: newAccessToken // Send new access token in body for client to use immediately
-    });
-
+    writeAuthCookies(res, tokens, config.cookieMaxAge);
+    res.json({ success: true, message: 'Tokens refreshed successfully', accessToken: tokens.accessToken });
   } catch (error) {
-    // Generic error handling 
-    res.status(500).json({
-      success: false,
-      message: 'Failed to refresh token due to server error',
-      errors: [{ field: 'general', message: 'Internal server error' }]
-    });
+    next(error);
   }
 });
 

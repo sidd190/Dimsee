@@ -7,27 +7,47 @@ const session = require('express-session');
 const MongoStore = require('connect-mongo');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
+const { audit } = require('./audit');
+const { requireRole } = require('./middleware/rbac');
+const Organization = require('./models/Organization');
 
 // Use path.join for proper path resolution
 const authRoutes = require(path.join(__dirname, 'routes', 'auth'));
 const authMiddleware = require(path.join(__dirname, 'middleware', 'auth'));
-const { passport: passportInstance, configureOAuthStrategies } = require(path.join(__dirname, 'config', 'passport'));
+const { createPassport, configureOAuthStrategy } = require(path.join(__dirname, 'config', 'passport'));
 const User = require(path.join(__dirname, 'models', 'User'));
 
 require('dotenv').config();
 
 const createAuthBackend = (config = {}) => {
   const { 
-    mongoUri = 'mongodb://localhost:27017/mern-auth',
-    jwtSecret = 'your-secret-key-change-in-production',
+    mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/mern-auth',
+    jwtSecret = process.env.JWT_SECRET || 'dimsee-dev-access-token-secret-change-in-production',
     jwtExpiry = '15m', //your-expiry-for-access-token-ideal-set-it-to-15m',
-    jwtRefreshSecret = 'your-secret-key-change-in-production',
+    jwtRefreshSecret = process.env.JWT_REFRESH_SECRET || 'dimsee-dev-refresh-token-secret-change-in-production',
     jwtRefreshExpiry = '7d', //'your-expiry-for-refresh-token-ideal-set-it-to-7d',
-    corsOrigin = 'http://localhost:5173',
+    corsOrigin = process.env.FRONTEND_URL || 'http://localhost:5173',
+    sessionSecret = process.env.SESSION_SECRET || jwtSecret,
+    trustProxy,
     cookieMaxAge = 7 * 24 * 60 * 60 * 1000, // 7 days
     enableOAuth = false, // OAuth disabled by default
     oauth = {}
   } = config;
+
+  if (process.env.NODE_ENV === 'production') {
+    for (const [name, secret] of Object.entries({ jwtSecret, jwtRefreshSecret, sessionSecret })) {
+      if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32 || /change-in-production$/.test(secret)) {
+        throw new Error(`Dimsee: Insecure default or empty ${name}. Configure a random secret of at least 32 bytes.`);
+      }
+    }
+    if (jwtSecret === jwtRefreshSecret) {
+      throw new Error('Dimsee: jwtSecret and jwtRefreshSecret must be distinct');
+    }
+    if (typeof corsOrigin !== 'string' || !/^https:\/\/[^/*]+$/.test(corsOrigin) ||
+        new URL(corsOrigin).origin !== corsOrigin) {
+      throw new Error('Dimsee: corsOrigin must be an explicit HTTPS origin in production');
+    }
+  }
 
   // Connect to MongoDB using mongoUri from props
   mongoose.connect(mongoUri)
@@ -35,6 +55,7 @@ const createAuthBackend = (config = {}) => {
     .catch(err => console.error('MongoDB connection error:', err));
 
   const app = express();
+  if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
 
   // Middleware
   app.use(cors({
@@ -44,10 +65,7 @@ const createAuthBackend = (config = {}) => {
   app.use(express.json());
   app.use(cookieParser());
   app.use(session({
-    secret: jwtSecret,
-    expiry: jwtExpiry,
-    refreshSecret: jwtRefreshSecret,
-    refreshExpiry: jwtRefreshExpiry,
+    secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
     store: MongoStore.create({
@@ -56,40 +74,31 @@ const createAuthBackend = (config = {}) => {
     }),
     cookie: {
       secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
       maxAge: cookieMaxAge
     }
   }));
 
-  // Initialize Passport
+  // Each app owns its provider registrations.
+  const passportInstance = createPassport();
+  app.locals.authPassport = passportInstance;
   app.use(passportInstance.initialize());
   app.use(passportInstance.session());
 
-  const googleClientId = oauth.google?.clientId || process.env.GOOGLE_CLIENT_ID;
-  const githubClientId = oauth.github?.clientId || process.env.GITHUB_CLIENT_ID;
-
-  const configuredProviders = {
-    google: Boolean(enableOAuth && googleClientId),
-    github: Boolean(enableOAuth && githubClientId)
-  };
-
-  // Configure OAuth strategies based on priority
-  if (enableOAuth) {
-    const oAuthConfig = {
-      google: {
-        clientId: googleClientId,
-        clientSecret: oauth.google?.clientSecret || process.env.GOOGLE_CLIENT_SECRET,
-        callbackURL: oauth.google?.callbackURL || process.env.GOOGLE_CALLBACK_URL || '/api/auth/google/callback'
-      },
-      github: {
-        clientId: githubClientId,
-        clientSecret: oauth.github?.clientSecret || process.env.GITHUB_CLIENT_SECRET,
-        callbackURL: oauth.github?.callbackURL || process.env.GITHUB_CALLBACK_URL || '/api/auth/github/callback'
-      }
-    };
-    configureOAuthStrategies(oAuthConfig);
-  } else {
-    // If OAuth is disabled, pass empty config to disable all strategies
-    configureOAuthStrategies({});
+  const configuredProviders = {};
+  for (const provider of ['google', 'github']) {
+    const prefix = provider.toUpperCase();
+    const clientId = oauth[provider]?.clientId || process.env[`${prefix}_CLIENT_ID`];
+    const clientSecret = oauth[provider]?.clientSecret || process.env[`${prefix}_CLIENT_SECRET`];
+    configuredProviders[provider] = Boolean(enableOAuth && clientId && clientSecret);
+    if (configuredProviders[provider]) {
+      configureOAuthStrategy(passportInstance, provider, {
+        clientId,
+        clientSecret,
+        callbackURL: oauth[provider]?.callbackURL || process.env[`${prefix}_CALLBACK_URL`] ||
+          `/api/auth/${provider}/callback`
+      });
+    }
   }
 
   // Make config available to routes
@@ -101,7 +110,6 @@ const createAuthBackend = (config = {}) => {
     cookieMaxAge,
     corsOrigin,
     enableOAuth,
-    oauth,
     configuredProviders,
     mongoUri
   };
@@ -132,4 +140,4 @@ const createAuthBackend = (config = {}) => {
   return app;
 };
 
-module.exports = { createAuthBackend, authMiddleware, User };
+module.exports = { createAuthBackend, authMiddleware, User, audit, requireRole, Organization };

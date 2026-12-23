@@ -1,123 +1,86 @@
-const passport = require('passport');
+const { randomBytes } = require('node:crypto');
+const { Passport } = require('passport');
 const LocalStrategy = require('passport-local').Strategy;
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const GitHubStrategy = require('passport-github2').Strategy;
 const User = require('../models/User');
-require('dotenv').config();
 
-// Local Strategy for username/password
-passport.use(new LocalStrategy(
-  { usernameField: 'email' },
-  async (email, password, done) => {
-    try {
-      const user = await User.findOne({ email });
-      if (!user) {
-        return done(null, false, { message: 'Incorrect email.' });
+function createPassport() {
+  const passport = new Passport();
+  // Local Strategy for username/password
+  passport.use(new LocalStrategy(
+    { usernameField: 'email' },
+    async (email, password, done) => {
+      try {
+        const user = await User.findOne({ email });
+        if (!user) {
+          return done(null, false, { message: 'Incorrect email.' });
+        }
+        if (!user.hasPassword) {
+          return done(null, false, { message: `You have previously signed in with another method. Please use that method to sign in.` });
+        }
+        const isMatch = await user.comparePassword(password);
+        if (!isMatch) {
+          return done(null, false, { message: 'Incorrect password.' });
+        }
+        return done(null, user);
+      } catch (error) {
+        return done(error);
       }
-      if (!user.hasPassword) {
-        return done(null, false, { message: `You have previously signed in with another method. Please use that method to sign in.` });
-      }
-      const isMatch = await user.comparePassword(password);
-      if (!isMatch) {
-        return done(null, false, { message: 'Incorrect password.' });
-      }
-      return done(null, user);
-    } catch (error) {
-      return done(error);
     }
-  }
-));
+  ));
 
-passport.serializeUser((user, done) => {
-  done(null, user.id);
-});
+  passport.serializeUser((user, done) => {
+    done(null, user.id);
+  });
 
-passport.deserializeUser(async (id, done) => {
-  try {
-    const user = await User.findById(id);
-    done(null, user);
-  } catch (error) {
-    done(error, null);
-  }
-});
+  passport.deserializeUser(async (id, done) => {
+    try {
+      const user = await User.findById(id);
+      done(null, user);
+    } catch (error) {
+      done(error, null);
+    }
+  });
+  return passport;
+}
 
 const handleOAuthUser = async (profile, provider, done) => {
   try {
-    const email = profile.emails[0].value;
-    const providerId = `${provider}Id`; // 'googleId' or 'githubId'
+    const providerId = `${provider}Id`;
+    const linkedUser = await User.findOne({ [providerId]: profile.id });
+    if (linkedUser) return done(null, linkedUser);
 
-    // First, try to find user by OAuth provider ID
-    let user = await User.findOne({ [providerId]: profile.id });
-    
-    if (!user) {
-      // If not found by provider ID, try to find by email
-      user = await User.findOne({ email });
-      
-      if (user) {
-        // User exists but hasn't used this OAuth provider before
-        // Update their profile with the OAuth provider ID
-        user[providerId] = profile.id;
-        await user.save();
-        return done(null, user);
-      }
-
-      // Create new user if doesn't exist
-      user = new User({
-        username: profile.displayName?.replace(/\s+/g, '_').toLowerCase() || 
-                 profile.username?.toLowerCase() ||
-                 email.split('@')[0],
-        email,
-        [providerId]: profile.id,
-        authMethod: provider, // Track how the user was created
-        hasPassword: false    // Indicate that this user can't use password login
-      });
-
-      await user.save();
+    const email = profile.emails?.find(item => item.verified === true && item.primary !== false)?.value;
+    if (!email || await User.exists({ email })) {
+      return done(null, false, { message: 'A verified email and an unlinked account are required.' });
     }
 
+    const base = (profile.username || email.split('@')[0]).replace(/[^a-z0-9_]/gi, '').slice(0, 12);
+    const user = await User.create({
+      username: `${base}_${randomBytes(3).toString('hex')}`,
+      email,
+      [providerId]: profile.id,
+      authMethod: provider,
+      hasPassword: false
+    });
     done(null, user);
   } catch (error) {
-    done(error, null);
+    if (error.code === 11000) return done(null, false, { message: 'Account already exists.' });
+    done(error);
   }
 };
 
-const configureOAuthStrategies = (config = {}) => {
-  // Google OAuth Strategy
-  if (config.google?.clientId || process.env.GOOGLE_CLIENT_ID) {
-    const googleConfig = {
-      clientID: config.google?.clientId || process.env.GOOGLE_CLIENT_ID,
-      clientSecret: config.google?.clientSecret || process.env.GOOGLE_CLIENT_SECRET,
-      callbackURL: config.google?.callbackURL || "/api/auth/google/callback",
-      scope: ['profile', 'email']
-    };
+function configureOAuthStrategy(passport, provider, config) {
+  const Strategy = provider === 'google' ? GoogleStrategy : GitHubStrategy;
+  passport.use(new Strategy({
+    clientID: config.clientId,
+    clientSecret: config.clientSecret,
+    callbackURL: config.callbackURL,
+    state: true,
+    scope: provider === 'google' ? ['profile', 'email'] : ['user:email'],
+    allRawEmails: true
+  }, (_accessToken, _refreshToken, profile, done) => handleOAuthUser(profile, provider, done)));
+}
 
-    passport.use(new GoogleStrategy(googleConfig,
-      async (accessToken, refreshToken, profile, done) => {
-        await handleOAuthUser(profile, 'google', done);
-      }
-    ));
-  } else if (process.env.DEBUG || config.google?.clientId) {
-    console.warn('Google OAuth credentials not found. Google sign-in will be disabled.');
-  }
-
-  // GitHub OAuth Strategy
-  if (config.github?.clientId || process.env.GITHUB_CLIENT_ID) {
-    const githubConfig = {
-      clientID: config.github?.clientId || process.env.GITHUB_CLIENT_ID,
-      clientSecret: config.github?.clientSecret || process.env.GITHUB_CLIENT_SECRET,
-      callbackURL: config.github?.callbackURL || "/api/auth/github/callback",
-      scope: ['user:email']
-    };
-
-    passport.use(new GitHubStrategy(githubConfig,
-      async (accessToken, refreshToken, profile, done) => {
-        await handleOAuthUser(profile, 'github', done);
-      }
-    ));
-  } else if (process.env.DEBUG || config.github?.clientId) {
-    console.warn('GitHub OAuth credentials not found. GitHub sign-in will be disabled.');
-  }
-};
-
-// Export both passport and the configuration function
-module.exports = { passport, configureOAuthStrategies }; 
+module.exports = { createPassport, configureOAuthStrategy };
