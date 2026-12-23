@@ -6,44 +6,42 @@
   "module": "./dist/frontend/index.js",
   "exports": {
     ".": {
+      "browser": "./dist/frontend/index.js",
       "import": "./dist/frontend/index.js",
       "require": "./dist/backend/index.js"
     },
-    "./backend": {
-      "require": "./dist/backend/index.js",
-      "import": "./dist/backend/index.js"
-    },
+    "./backend": "./dist/backend/index.js",
     "./frontend": {
       "import": "./dist/frontend/index.js",
-      "require": "./dist/frontend/index.js"
-    }
+      "require": "./dist/frontend-cjs/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "sideEffects": [
     "**/*.css"
   ],
   "files": [
     "dist/",
-    "frontend/index.js",
-    "frontend/src/components/*.css",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "docs/ARCHITECTURE.md",
+    "SECURITY.md",
+    "MIGRATION.md",
+    "CUSTOMIZATION.md",
+    "llms.txt"
   ],
   "scripts": {
     "test": "jest --passWithNoTests",
-    "build": "npm run build:backend && npm run build:frontend",
-    "build:backend": "babel backend -d dist/backend --config-file ./babel.config.backend.json --copy-files --no-copy-ignored --ignore \"backend/**/__tests__/**\"",
-    "build:frontend": "babel frontend/src -d dist/frontend --config-file ./babel.config.frontend.json --copy-files",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && npm run build:backend && npm run build:frontend",
+    "build:backend": "babel backend -d dist/backend --env-name backend --ignore \"**/__tests__/**\"",
+    "build:frontend": "babel frontend/src -d dist/frontend --env-name frontend --copy-files && babel frontend/src -d dist/frontend-cjs --env-name frontend-cjs --copy-files",
     "prepare": "husky install && npm run build",
     "prepublishOnly": "npm test && npm run build",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "test:mongodb": "node scripts/check-mongodb.cjs"
   },
   "jest": {
-    "transform": {
-      "^.+\\.jsx?$": ["babel-jest", {
-        "presets": [["@babel/preset-env", { "targets": { "node": "current" } }], "@babel/preset-react"]
-      }]
-    },
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/dist/"
@@ -74,25 +72,27 @@
   "homepage": "https://github.com/sidd190/dimsee#readme",
   "dependencies": {
     "bcryptjs": "^2.4.3",
-    "connect-mongo": "^5.1.0",
+    "connect-mongo": "^6.0.0",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^4.18.2",
     "express-rate-limit": "^7.4.0",
     "express-session": "^1.18.1",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^7.5.0",
+    "mongodb": "~7.9.0",
+    "mongoose": "^9.13.6",
     "passport": "^0.7.0",
     "passport-github2": "^0.1.12",
     "passport-google-oauth20": "^2.0.0",
     "passport-local": "^1.0.0",
-    "zod": "^3.22.2"
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
+    "axios": "^1.0.0",
     "react": ">=16.8.0",
-    "react-dom": ">=16.8.0",
-    "axios": "^1.0.0"
+    "react-dom": ">=16.8.0"
   },
   "devDependencies": {
     "@babel/cli": "^7.23.9",
@@ -108,8 +108,7 @@
     "supertest": "^7.0.0"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   },
-  "browser": "./dist/index.mjs",
   "readmeFilename": "README.md"
 }

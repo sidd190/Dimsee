@@ -57,8 +57,8 @@ const SetPasswordButton = ({
       return;
     }
 
-    if (passwordData.password.length < 6) {
-      setPasswordError('Password must be at least 6 characters');
+    if (passwordData.password.length < 12) {
+      setPasswordError('Password must be at least 12 characters');
       return;
     }
 

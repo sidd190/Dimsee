@@ -7,7 +7,9 @@ const jwt = require('jsonwebtoken');
 function authMiddleware(req, res, next) {
   try {
     const jwtSecret = req.app?.locals?.authConfig?.jwtSecret;
-    const token = req.cookies?.authToken;
+    const authorization = req.headers?.authorization;
+    const bearer = typeof authorization === 'string' && /^Bearer +([^ ]+)$/i.exec(authorization);
+    const token = req.cookies?.authToken || bearer?.[1];
 
     if (!token) {
       return res.status(401).json({
@@ -16,7 +18,10 @@ function authMiddleware(req, res, next) {
       });
     }
 
-    const decoded = jwt.verify(token, jwtSecret, { algorithms: ["HS256"] });
+    const decoded = jwt.verify(token, jwtSecret, { algorithms: ['HS256'] });
+    if (typeof decoded.userId !== 'string' || !decoded.userId) {
+      return res.status(401).json({ success: false, message: 'Invalid token' });
+    }
     req.user = decoded;
     next();
   } catch (error) {

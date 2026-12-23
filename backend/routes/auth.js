@@ -8,7 +8,13 @@ const User = require('../models/User');
 
 const router = express.Router();
 
-// Validation schemas
+// Bcrypt only consumes the first 72 bytes.
+const passwordSchema = z.string()
+  .min(12, 'Password must be at least 12 characters')
+  .refine(value => Buffer.byteLength(value) <= 72, 'Password must be at most 72 UTF-8 bytes');
+
+const setPasswordSchema = z.object({ password: passwordSchema });
+
 const signupSchema = z.object({
   username: z.string()
     .min(3, 'Username must be at least 3 characters')
@@ -16,9 +22,7 @@ const signupSchema = z.object({
     .regex(/^[a-zA-Z0-9_]+$/, 'Username can only contain letters, numbers, and underscores'),
   email: z.string()
     .email('Please enter a valid email address'),
-  password: z.string()
-    .min(6, 'Password must be at least 6 characters')
-    .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, 'Password must contain at least one uppercase letter, one lowercase letter, and one number'),
+  password: passwordSchema,
   confirmPassword: z.string()
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
@@ -140,42 +144,17 @@ const isAuthenticated = (req, res, next) => {
   res.status(401).json({ success: false, message: 'Not authenticated' });
 };
 
-// Set password route for OAuth users
-router.post('/set-password', isAuthenticated, async (req, res) => {
+// Password enrollment is available only to OAuth users who do not have one.
+router.post('/set-password', isAuthenticated, validateBody(setPasswordSchema), async (req, res, next) => {
   try {
-    const { password } = req.body;
-
-    if (!password || password.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'Password must be at least 6 characters long',
-        errors: [{ field: 'password', message: 'Password must be at least 6 characters long' }]
-      });
+    const result = await User.enrollPassword(req.user.id, req.body.password);
+    if (result.modifiedCount !== 1) {
+      return res.status(409).json({ success: false, message: 'Password enrollment is unavailable' });
     }
-
-    // Get the current user
-    const user = await User.findById(req.user.id);
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found'
-      });
-    }
-
-    // Set the password
-    await user.setPassword(password);
-
-    res.json({
-      success: true,
-      message: 'Password set successfully'
-    });
+    res.clearCookie('refreshToken', getCookieOptions());
+    res.json({ success: true, message: 'Password set successfully' });
   } catch (error) {
-    console.error('Error setting password:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to set password',
-      errors: [{ field: 'password', message: 'Internal server error' }]
-    });
+    next(error);
   }
 });
 

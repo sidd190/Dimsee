@@ -28,8 +28,8 @@ describe('Zod Validation in Auth Routes', () => {
         .send({
           username: 'ab',
           email: 'valid@example.com',
-          password: 'password123',
-          confirmPassword: 'password123'
+          password: 'an example passphrase',
+          confirmPassword: 'an example passphrase'
         });
 
       expect(res.statusCode).toBe(400);
@@ -44,8 +44,8 @@ describe('Zod Validation in Auth Routes', () => {
         .send({
           username: 'validuser',
           email: 'not-an-email',
-          password: 'password123',
-          confirmPassword: 'password123'
+          password: 'an example passphrase',
+          confirmPassword: 'an example passphrase'
         });
 
       expect(res.statusCode).toBe(400);
@@ -53,7 +53,7 @@ describe('Zod Validation in Auth Routes', () => {
       expect(res.body.errors.some(e => e.field === 'email')).toBe(true);
     });
 
-    it('returns 400 when password is under 6 characters', async () => {
+    it('returns 400 when password is under 12 characters', async () => {
       const res = await request(app)
         .post('/api/auth/signup')
         .send({
@@ -74,7 +74,7 @@ describe('Zod Validation in Auth Routes', () => {
         .send({
           username: 'validuser',
           email: 'valid@example.com',
-          password: 'password123',
+          password: 'an example passphrase',
           confirmPassword: 'differentpassword'
         });
 

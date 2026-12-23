@@ -4,6 +4,8 @@ const LocalStrategy = require('passport-local').Strategy;
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const GitHubStrategy = require('passport-github2').Strategy;
 const User = require('../models/User');
+const bcrypt = require('bcryptjs');
+const dummyHash = bcrypt.hashSync(randomBytes(32).toString('hex'), 10);
 
 function createPassport() {
   const passport = new Passport();
@@ -13,15 +15,12 @@ function createPassport() {
     async (email, password, done) => {
       try {
         const user = await User.findOne({ email });
-        if (!user) {
-          return done(null, false, { message: 'Incorrect email.' });
+        if (!user?.hasPassword || !user.password) {
+          await bcrypt.compare(password, dummyHash);
+          return done(null, false, { message: 'Invalid credentials' });
         }
-        if (!user.hasPassword) {
-          return done(null, false, { message: `You have previously signed in with another method. Please use that method to sign in.` });
-        }
-        const isMatch = await user.comparePassword(password);
-        if (!isMatch) {
-          return done(null, false, { message: 'Incorrect password.' });
+        if (!await user.comparePassword(password)) {
+          return done(null, false, { message: 'Invalid credentials' });
         }
         return done(null, user);
       } catch (error) {

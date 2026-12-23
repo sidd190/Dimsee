@@ -40,8 +40,8 @@ Dimsee aims to give a MERN app a secure-by-default auth baseline:
 - **Password storage:** hashed with bcrypt - plaintext passwords are never stored.
 - **Sessions:** cookie-based, `httpOnly`, server-side session store (`connect-mongo`),
   `secure` + `sameSite` enforced in production.
-- **Tokens:** short-lived access JWTs with refresh-token rotation and reuse
-  detection.
+- **Tokens:** short-lived access JWTs with refresh-token rotation and replay
+  rejection. Access JWTs stay valid until expiry.
 - **Brute force:** rate limiting on the auth endpoints.
 - **Transport:** designed to run behind HTTPS in production.
 

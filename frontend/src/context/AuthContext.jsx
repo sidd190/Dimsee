@@ -3,32 +3,27 @@ import axios from 'axios';
 
 const AuthContext = createContext();
 
-// Configure axios defaults
-axios.defaults.withCredentials = true;
+function updateStoredUser(user) {
+  try {
+    if (typeof window === 'undefined') return;
+    if (user) window.localStorage.setItem('user', JSON.stringify(user));
+    else window.localStorage.removeItem('user');
+  } catch {
+    // Auth still works when browser policy disables storage.
+  }
+}
 
 const AuthProvider = ({ children, apiUrl = 'http://localhost:5000/api/auth', persistUser = false }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Helper to manage in-memory user state and optional localStorage persistence
   const saveUser = (userData) => {
     setUser(userData);
-    if (persistUser && typeof window !== 'undefined' && window.localStorage) {
-      if (userData) {
-        localStorage.setItem('user', JSON.stringify(userData));
-      } else {
-        localStorage.removeItem('user');
-      }
-    }
+    updateStoredUser(persistUser ? userData : null);
   };
 
-  const clearUser = () => {
-    setUser(null);
-    if (typeof window !== 'undefined' && window.localStorage) {
-      localStorage.removeItem('user');
-    }
-  };
+  const clearUser = () => saveUser(null);
 
   // Create axios instance with base URL
   const authAPI = axios.create({
@@ -55,11 +50,12 @@ const AuthProvider = ({ children, apiUrl = 'http://localhost:5000/api/auth', per
 
   // Check auth state immediately when component mounts
   useEffect(() => {
+    if (!persistUser) updateStoredUser(null);
     const checkAuthState = async () => {
       await checkAuth();
     };
     checkAuthState();
-  }, []);
+  }, [apiUrl, persistUser]);
 
   const signup = async (userData) => {
     try {

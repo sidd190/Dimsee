@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import useAuth from '../hooks/useAuth';
+import useId from '../hooks/useId';
 import './AuthForm.css';
 
 const AuthForm = ({ 
@@ -8,11 +9,13 @@ const AuthForm = ({
   onSuccess,
   onError,
   className = '',
-  oAuthConfig = null,
+  id,
   redirectUrl = null,
   onModeChange
 }) => {
   const { signup, signin, loading, apiUrl } = useAuth();
+  const formId = useId(id);
+  const [visiblePasswords, setVisiblePasswords] = useState({});
   const [formData, setFormData] = useState({
     username: '',
     email: '',
@@ -49,31 +52,6 @@ const AuthForm = ({
       });
   }, [apiUrl]);
 
-  useEffect(() => {
-    // Configure OAuth if custom configuration is provided
-    if (oAuthStatus.enabled && oAuthConfig) {
-      fetch(`${apiUrl}/configure-oauth`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ oAuthConfig }),
-        credentials: 'include'
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (!data.success) {
-          console.error('Failed to configure OAuth:', data.message);
-          if (onError) onError(data);
-        }
-      })
-      .catch(error => {
-        console.error('OAuth configuration error:', error);
-        if (onError) onError({ success: false, message: 'Failed to configure OAuth' });
-      });
-    }
-  }, [oAuthStatus.enabled, oAuthConfig, onError, apiUrl]);
-
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({
@@ -107,16 +85,16 @@ const AuthForm = ({
 
     if (!formData.email.trim()) {
       newErrors.email = 'Email is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
+    } else if (effectiveMode === 'signup' && !/\S+@\S+\.\S+/.test(formData.email)) {
       newErrors.email = 'Email is invalid';
     }
 
     if (!formData.password) {
       newErrors.password = 'Password is required';
-    } else if (effectiveMode === 'signup' && formData.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
-    } else if (effectiveMode === 'signup' && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password)) {
-      newErrors.password = 'Password must contain at least one uppercase letter, one lowercase letter, and one number';
+    } else if (effectiveMode === 'signup' && formData.password.length < 12) {
+      newErrors.password = 'Password must be at least 12 characters';
+    } else if (effectiveMode === 'signup' && new TextEncoder().encode(formData.password).length > 72) {
+      newErrors.password = 'Password must be at most 72 UTF-8 bytes';
     }
 
     if (effectiveMode === 'signup') {
@@ -188,6 +166,7 @@ const AuthForm = ({
       setLocalMode(effectiveMode === 'signup' ? 'signin' : 'signup');
     }
     setErrors({});
+    setVisiblePasswords({});
     setFormData({ username: '', email: '', password: '', confirmPassword: '' });
   };
 
@@ -197,14 +176,8 @@ const AuthForm = ({
       <form onSubmit={handleSubmit} className="auth-form">
         <div className="form-header">
           <h2 className="form-title">
-            {effectiveMode === 'signup' ? 'Join Our Community' : 'Welcome Back'}
+            {effectiveMode === 'signup' ? 'Create an account' : 'Sign in'}
           </h2>
-          <p className="form-subtitle">
-            {effectiveMode === 'signup' 
-              ? 'Create your account and start your journey' 
-              : 'Sign in to continue your adventure'
-            }
-          </p>
         </div>
 
         {oAuthStatus.enabled && (
@@ -214,7 +187,7 @@ const AuthForm = ({
                 type="button"
                 onClick={() => handleOAuthClick('google')}
                 className="oauth-button google"
-                disabled={!oAuthConfigured}
+                disabled={!oAuthConfigured || loading || isSubmitting}
               >
                 <span className="oauth-icon">
                   <svg viewBox="0 0 24 24" width="24" height="24">
@@ -230,7 +203,7 @@ const AuthForm = ({
                 type="button"
                 onClick={() => handleOAuthClick('github')}
                 className="oauth-button github"
-                disabled={!oAuthConfigured}
+                disabled={!oAuthConfigured || loading || isSubmitting}
               >
                 <span className="oauth-icon">
                   <svg viewBox="0 0 24 24" width="24" height="24">
@@ -253,24 +226,25 @@ const AuthForm = ({
           {effectiveMode === 'signup' && (
             <div className="input-group">
               <div className="input-wrapper">
-                <label htmlFor="auth-username" className="sr-only">
+                <label htmlFor={`${formId}-username`} className="sr-only">
                   Username
                 </label>
                 <input
-                  id="auth-username"
+                  id={`${formId}-username`}
                   type="text"
                   name="username"
+                  autoComplete="username"
                   placeholder="Username"
                   value={formData.username}
                   onChange={handleChange}
                   className={`form-input ${errors.username ? 'error' : ''}`}
                   disabled={isSubmitting}
                   aria-invalid={Boolean(errors.username)}
-                  aria-describedby={errors.username ? 'auth-username-error' : undefined}
+                  aria-describedby={errors.username ? `${formId}-username-error` : undefined}
                 />
               </div>
               {errors.username && (
-                <p id="auth-username-error" className="error-message">
+                <p id={`${formId}-username-error`} className="error-message">
                   {errors.username}
                 </p>
               )}
@@ -279,24 +253,25 @@ const AuthForm = ({
 
           <div className="input-group">
             <div className="input-wrapper">
-              <label htmlFor="auth-email" className="sr-only">
+              <label htmlFor={`${formId}-email`} className="sr-only">
                 Email Address
               </label>
               <input
-                id="auth-email"
+                id={`${formId}-email`}
                 type="email"
                 name="email"
+                autoComplete="email"
                 placeholder="Email Address"
                 value={formData.email}
                 onChange={handleChange}
                 className={`form-input ${errors.email ? 'error' : ''}`}
                 disabled={isSubmitting}
                 aria-invalid={Boolean(errors.email)}
-                aria-describedby={errors.email ? 'auth-email-error' : undefined}
+                aria-describedby={errors.email ? `${formId}-email-error` : undefined}
               />
             </div>
             {errors.email && (
-              <p id="auth-email-error" className="error-message">
+              <p id={`${formId}-email-error`} className="error-message">
                 {errors.email}
               </p>
             )}
@@ -304,24 +279,33 @@ const AuthForm = ({
 
           <div className="input-group">
             <div className="input-wrapper">
-              <label htmlFor="auth-password" className="sr-only">
+              <label htmlFor={`${formId}-password`} className="sr-only">
                 Password
               </label>
               <input
-                id="auth-password"
-                type="password"
+                id={`${formId}-password`}
+                type={visiblePasswords.password ? 'text' : 'password'}
                 name="password"
+                autoComplete={effectiveMode === 'signup' ? 'new-password' : 'current-password'}
                 placeholder="Password"
                 value={formData.password}
                 onChange={handleChange}
                 className={`form-input ${errors.password ? 'error' : ''}`}
                 disabled={isSubmitting}
                 aria-invalid={Boolean(errors.password)}
-                aria-describedby={errors.password ? 'auth-password-error' : undefined}
+                aria-describedby={errors.password ? `${formId}-password-error` : undefined}
               />
+              <button
+                type="button"
+                className="password-toggle-btn"
+                aria-label={visiblePasswords.password ? 'Hide password' : 'Show password'}
+                onClick={() => setVisiblePasswords(value => ({ ...value, password: !value.password }))}
+              >
+                {visiblePasswords.password ? 'Hide' : 'Show'}
+              </button>
             </div>
             {errors.password && (
-              <p id="auth-password-error" className="error-message">
+              <p id={`${formId}-password-error`} className="error-message">
                 {errors.password}
               </p>
             )}
@@ -330,24 +314,33 @@ const AuthForm = ({
           {effectiveMode === 'signup' && (
             <div className="input-group">
               <div className="input-wrapper">
-                <label htmlFor="auth-confirm-password" className="sr-only">
+                <label htmlFor={`${formId}-confirmPassword`} className="sr-only">
                   Confirm Password
                 </label>
                 <input
-                  id="auth-confirm-password"
-                  type="password"
+                  id={`${formId}-confirmPassword`}
+                  type={visiblePasswords.confirmPassword ? 'text' : 'password'}
                   name="confirmPassword"
+                  autoComplete="new-password"
                   placeholder="Confirm Password"
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   className={`form-input ${errors.confirmPassword ? 'error' : ''}`}
                   disabled={isSubmitting}
                   aria-invalid={Boolean(errors.confirmPassword)}
-                  aria-describedby={errors.confirmPassword ? 'auth-confirm-password-error' : undefined}
+                  aria-describedby={errors.confirmPassword ? `${formId}-confirmPassword-error` : undefined}
                 />
+                <button
+                  type="button"
+                  className="password-toggle-btn"
+                  aria-label={visiblePasswords.confirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                  onClick={() => setVisiblePasswords(value => ({ ...value, confirmPassword: !value.confirmPassword }))}
+                >
+                  {visiblePasswords.confirmPassword ? 'Hide' : 'Show'}
+                </button>
               </div>
               {errors.confirmPassword && (
-                <p id="auth-confirm-password-error" className="error-message">
+                <p id={`${formId}-confirmPassword-error`} className="error-message">
                   {errors.confirmPassword}
                 </p>
               )}
@@ -380,7 +373,7 @@ const AuthForm = ({
                 onClick={handleModeSwitch}
                 style={{ background: 'none', border: 'none', color: '#667eea', cursor: 'pointer', fontWeight: 500, fontSize: '1rem', textDecoration: 'underline', padding: 0 }}
               >
-                Already have an account? <span style={{ color: '#764ba2' }}>Sign In</span>
+                Already have an account? <span>Sign In</span>
               </button>
             ) : (
               <button
@@ -389,7 +382,7 @@ const AuthForm = ({
                 onClick={handleModeSwitch}
                 style={{ background: 'none', border: 'none', color: '#667eea', cursor: 'pointer', fontWeight: 500, fontSize: '1rem', textDecoration: 'underline', padding: 0 }}
               >
-                Don&apos;t have an account? <span style={{ color: '#764ba2' }}>Sign Up</span>
+                Don&apos;t have an account? <span>Sign Up</span>
               </button>
             )}
           </div>

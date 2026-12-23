@@ -2,9 +2,10 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 const session = require('express-session');
-const MongoStore = require('connect-mongo');
+const { MongoStore } = require('connect-mongo');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
 const { audit } = require('./audit');
@@ -26,7 +27,7 @@ const createAuthBackend = (config = {}) => {
     jwtExpiry = '15m', //your-expiry-for-access-token-ideal-set-it-to-15m',
     jwtRefreshSecret = process.env.JWT_REFRESH_SECRET || 'dimsee-dev-refresh-token-secret-change-in-production',
     jwtRefreshExpiry = '7d', //'your-expiry-for-refresh-token-ideal-set-it-to-7d',
-    corsOrigin = process.env.FRONTEND_URL || 'http://localhost:5173',
+    corsOrigin = process.env.CORS_ORIGIN || process.env.FRONTEND_URL || 'http://localhost:5173',
     sessionSecret = process.env.SESSION_SECRET || jwtSecret,
     trustProxy,
     cookieMaxAge = 7 * 24 * 60 * 60 * 1000, // 7 days
@@ -50,11 +51,13 @@ const createAuthBackend = (config = {}) => {
   }
 
   // Connect to MongoDB using mongoUri from props
-  mongoose.connect(mongoUri)
-    .then(() => console.log('MongoDB connected successfully'))
-    .catch(err => console.error('MongoDB connection error:', err));
+  const database = mongoose.connect(mongoUri);
+  database.catch(error => console.error('MongoDB connection error:', error.message));
+  const sessionClient = database.then(() => mongoose.connection.getClient());
+  sessionClient.catch(() => {});
 
   const app = express();
+  app.locals.ready = database;
   if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
 
   // Middleware
@@ -64,12 +67,13 @@ const createAuthBackend = (config = {}) => {
   }));
   app.use(express.json());
   app.use(cookieParser());
+  app.use('/api/auth', helmet());
   app.use(session({
     secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
     store: MongoStore.create({
-      mongoUrl: mongoUri,
+      clientPromise: sessionClient,
       collectionName: 'sessions'
     }),
     cookie: {
@@ -125,8 +129,13 @@ const createAuthBackend = (config = {}) => {
   app.use('/api/auth/refresh-token', authLimiter);
   app.use('/api/auth/set-password', authLimiter);
 
-  // Auth routes
-  app.use('/api/auth', authRoutes);
+  app.use('/api/auth', (req, res, next) => {
+    const origin = req.get('origin');
+    if (req.method === 'POST' && origin && origin !== corsOrigin) {
+      return res.status(403).json({ success: false, message: 'Origin is not allowed' });
+    }
+    next();
+  }, authRoutes);
 
   // Protected route example
   app.get('/api/protected', authMiddleware, (req, res) => {

@@ -28,7 +28,7 @@ describe('Authentication routes', () => {
   let user;
   const signup = {
     username: 'alice', email: 'alice@example.com',
-    password: 'Password1', confirmPassword: 'Password1'
+    password: 'Password-example1', confirmPassword: 'Password-example1'
   };
 
   beforeEach(() => {

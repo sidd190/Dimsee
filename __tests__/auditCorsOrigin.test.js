@@ -8,7 +8,7 @@ describe('audit check: no wildcard CORS origin in production (Issue #74)', () =>
 
     expect(wildcardFinding).toBeDefined();
     expect(wildcardFinding.severity).toBe('error');
-    expect(wildcardFinding.message).toContain('Wildcard origins');
+    expect(wildcardFinding.message).toContain('explicit origin');
   });
 
   test('flags wildcard origin as warning in development', () => {

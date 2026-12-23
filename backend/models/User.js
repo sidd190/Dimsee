@@ -52,16 +52,10 @@ const userSchema = new mongoose.Schema({
 });
 
 // Hash password before saving
-userSchema.pre('save', async function(next) {
+userSchema.pre('save', async function() {
   if (this.isModified('password') && this.password) {
-    try {
-      const salt = await bcrypt.genSalt(10);
-      this.password = await bcrypt.hash(this.password, salt);
-    } catch (error) {
-      return next(error);
-    }
+    this.password = await bcrypt.hash(this.password, 10);
   }
-  next();
 });
 
 // Compare password method
@@ -74,7 +68,16 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
 userSchema.methods.setPassword = async function(password) {
   this.password = password;
   this.hasPassword = true;
+  this.refreshToken = undefined;
   await this.save();
+};
+
+userSchema.statics.enrollPassword = async function(id, password) {
+  const hash = await bcrypt.hash(password, 10);
+  return this.updateOne(
+    { _id: id, hasPassword: false },
+    { $set: { password: hash, hasPassword: true }, $unset: { refreshToken: 1 } }
+  );
 };
 
 // Method to check if user can use password login

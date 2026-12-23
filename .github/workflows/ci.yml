@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [18, 20, 22]
+        node: [22, 24]
     env:
       HUSKY: '0'
     steps:
@@ -42,6 +42,9 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Dependency security audit
+        run: npm audit --audit-level=high
 
       - name: Test
         run: npm test -- --ci --runInBand

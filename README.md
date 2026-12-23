@@ -22,7 +22,7 @@ Stand up a secure backend with a single `createAuthBackend()` call, drop an `<Au
 ### Frontend
 -   **React Component:** A single `AuthForm` component for all your auth needs.
 -   **Multiple Modes:** Supports both 'signin' and 'signup' modes.
--   **Themable Designs:** Comes with three built-in themes: `modern`, `minimal`, and `colorful`.
+-   **Themeable designs:** Modern, minimal, colorful, retro, dark, sunset, terminal, neobrutalist, pastel, and monochrome.
 -   **OAuth Integration:** Buttons for Google/GitHub login that activate based on backend configuration.
 -   **Customizable:** Easily extend and style with your own CSS.
 -   **Callbacks:** `onSuccess` and `onError` callbacks for handling auth events.
@@ -63,6 +63,7 @@ const { createAuthBackend } = require('dimsee/backend');
 const app = createAuthBackend({
   mongoUri: process.env.MONGO_URI,
   jwtSecret: process.env.JWT_SECRET,
+  jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
   corsOrigin: 'http://localhost:3000', // Your frontend URL
 });
 
@@ -113,61 +114,23 @@ For projects bootstrapped with **Create React App** or **Vite**, the setup is st
 
 ### Next.js
 
-With Next.js, you have two primary options for the backend:
+Run the standalone Express backend separately. In an App Router client component, wrap the part of the app that uses authentication:
 
-1.  **(Recommended)** Run a [standalone backend server](#basic-usage) just like with CRA/Vite. This is the simplest and most scalable approach.
-2.  **(Advanced)** Integrate the backend directly into Next.js API Routes.
+```jsx
+'use client';
 
-#### Option 2: Integrated API Route
+import { AuthProvider, AuthStatus } from 'dimsee/frontend';
 
-If you prefer an all-in-one setup, you can run the Dimsee backend inside a catch-all API route.
+export default function AuthenticatedArea({ children }) {
+  return (
+    <AuthProvider apiUrl={process.env.NEXT_PUBLIC_DIMSEE_API_URL}>
+      <AuthStatus>{children}</AuthStatus>
+    </AuthProvider>
+  );
+}
+```
 
-1.  **Create API Route**: Create a file at `pages/api/auth/[...slug].js` (or `app/api/auth/[...slug]/route.js` for App Router).
-
-    ```javascript
-    // file: pages/api/auth/[...slug].js
-    import { createAuthBackend } from 'dimsee/backend';
-
-    // Initialize the backend once
-    const authApp = createAuthBackend({
-        mongoUri: process.env.MONGO_URI,
-        jwtSecret: process.env.JWT_SECRET,
-        corsOrigin: process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-    });
-
-    // Disable Next.js's default body parser for this route
-    export const config = {
-        api: {
-            bodyParser: false,
-        },
-    };
-
-    export default function handler(req, res) {
-        // Rewrite the URL to remove the `/api/auth` prefix
-        req.url = req.url.replace('/api/auth', '');
-        // Let the Dimsee Express app handle the request
-        return authApp(req, res);
-    }
-    ```
-
-2.  **Configure Frontend**: In your `_app.js` (or `layout.js` for App Router), wrap your application with the `AuthProvider`. The `apiUrl` now points to your internal API route.
-
-    ```jsx
-    // file: pages/_app.js
-    import {AuthProvider} from 'dimsee/frontend';
-
-    function MyApp({ Component, pageProps }) {
-      return (
-        <AuthProvider apiUrl="/api/auth">
-          <Component {...pageProps} />
-        </AuthProvider>
-      );
-    }
-
-    export default MyApp;
-    ```
-
-3.  **Use Client Components**: Any component that uses `AuthForm` or `AuthStatus` must be a Client Component. Add `'use client';` to the top of the file if you are using the Next.js App Router.
+Set `NEXT_PUBLIC_DIMSEE_API_URL` to your backend's `/api/auth` URL. Keep database and signing credentials in the Express server environment.
 
 ## Frontend: `AuthForm` Component
 
@@ -178,11 +141,10 @@ The `AuthForm` component is the core of the Dimsee frontend. It is a highly conf
 | Prop          | Type       | Default                      | Description                                                                                              |
 |---------------|------------|------------------------------|----------------------------------------------------------------------------------------------------------|
 | `mode`        | `string`   | `'signin'`                   | Determines if the form is in `'signin'` or `'signup'` mode.                                              |
-| `design`      | `string`   | `'modern'`                   | The visual theme of the form. Options: `'modern'`, `'minimal'`, `'colorful'`, `'retro'`.                  |
+| `design`      | `string`   | `'modern'` | A built-in theme name or your own CSS theme class. |
 | `onSuccess`   | `function` | `undefined`                  | Callback function executed on successful authentication. Receives response data.                           |
 | `onError`     | `function` | `undefined`                  | Callback function executed on authentication failure. Receives the error object.                         |
 | `className`   | `string`   | `''`                         | Additional CSS classes to apply to the component's root element for custom styling.                      |
-| `oAuthConfig` | `object`   | `null`                       | An object to dynamically configure OAuth providers on the frontend.                                      |
 | `redirectUrl` | `string`   | `null`                       | Destination after successful OAuth login. Accepts relative paths or HTTP(S) URLs on the backend's configured `corsOrigin`; defaults to `corsOrigin`. External origins are rejected. |
 | `onModeChange`| `function` | `undefined`                  | A function to make the form a controlled component, managing the `mode` from a parent component.         |
 
@@ -269,7 +231,7 @@ For more granular control over logout and set password button positioning and st
 
 `SetPasswordButton` accepts `showPrompt` (default `true`): the button opens a password modal. Set `showPrompt={false}` to display the password form inline immediately. It renders only for authenticated users who do not already have a password.
 
-Signup requests must include `username`, `email`, `password`, and `confirmPassword`. Usernames must contain 3–20 letters, digits, or underscores. Passwords must contain at least six characters, including an uppercase letter, a lowercase letter, and a digit, and confirmation must match. These rules are now enforced by the backend; API clients that previously omitted confirmation or used weaker passwords must update. Signin requires nonempty email and password strings, without applying the new signup email-format or password-complexity checks to existing accounts.
+Signup requests must include `username`, `email`, `password`, and `confirmPassword`. Usernames must contain 3–20 letters, digits, or underscores. Passwords must contain at least 12 characters and use at most 72 UTF-8 bytes. Confirmation must match. Signin continues to accept existing credentials.
 
 ---
 
@@ -290,7 +252,10 @@ The `createAuthBackend` function sets up and returns a fully configured Express 
 | Option        | Type     | Default                           | Description                                                                 |
 |---------------|----------|-----------------------------------|-----------------------------------------------------------------------------|
 | `mongoUri`    | `string` | `'mongodb://localhost:27017/mern-auth'` | The connection string for your MongoDB database.                          |
-| `jwtSecret`   | `string` | `'your-secret-key-...'`           | A secret key for signing JWTs. **Change this in production.**               |
+| `jwtSecret` | `string` | `JWT_SECRET` | Access-token signing secret. Production requires a random string of at least 32 bytes. |
+| `jwtRefreshSecret` | `string` | `JWT_REFRESH_SECRET` | Distinct refresh-token signing secret, also at least 32 bytes in production. |
+| `sessionSecret` | `string` | `SESSION_SECRET` or `jwtSecret` | Express session signing secret. |
+| `trustProxy` | Express trust proxy setting | Unset | Match your actual reverse proxy topology to enable secure session cookies and client IP rate limiting. |
 | `corsOrigin`  | `string` | `'http://localhost:5173'`         | The origin to allow for CORS requests (your frontend URL).                  |
 | `cookieMaxAge`| `number` | `604800000` (7 days)              | The max age for the authentication cookie in milliseconds.                  |
 | `enableOAuth` | `boolean`| `false`                           | A flag to enable or disable OAuth functionality.                            |
@@ -309,6 +274,10 @@ app.get('/api/my-protected-route', authMiddleware, (req, res) => {
   res.json({ message: 'You have accessed a protected route!' });
 });
 ```
+
+### Configuration audit
+
+Call `audit` from `dimsee/backend` with an app or its config. It checks JWT secret separation and CORS policy. Use `{ format: 'human' }` for terminal output or `{ format: 'json' }` for a serialized report.
 
 ## Backend API Reference
 
@@ -386,7 +355,7 @@ Moving your application to a production environment requires careful configurati
 1.  **Set `NODE_ENV`**: Your hosting environment **must** have `NODE_ENV=production`. This is critical for security and performance.
 2.  **Configure Environment Variables**:
     -   `MONGO_URI`: Your production database connection string.
-    -   `JWT_SECRET`: A long, random, unique string for signing tokens.
+    -   `JWT_SECRET` and `JWT_REFRESH_SECRET`: Two independent random strings of at least 32 bytes.
     -   `CORS_ORIGIN`: Your exact frontend production URL (e.g., `https://www.your-app.com`).
     -   (Optional) OAuth credentials (`GOOGLE_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, etc.)
 3.  **Update Backend Configuration**: Pass your environment variables to the `createAuthBackend` function.
@@ -394,6 +363,7 @@ Moving your application to a production environment requires careful configurati
     const app = createAuthBackend({
       mongoUri: process.env.MONGO_URI,
       jwtSecret: process.env.JWT_SECRET,
+      jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
       corsOrigin: process.env.CORS_ORIGIN,
       enableOAuth: true, // if using OAuth
       oauth: {
@@ -431,3 +401,9 @@ Dimsee is ideal for:
 ## License
 
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+
+## Further reading
+The library supports Node.js 22 and newer. For a local database smoke test after building, set `DIMSEE_TEST_MONGO_URI` to a disposable MongoDB instance on `127.0.0.1` and run `npm run test:mongodb`.
+
+- [Architecture and request flows](docs/ARCHITECTURE.md)
+- [Migration guide](MIGRATION.md)

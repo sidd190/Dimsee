@@ -33,7 +33,7 @@ function checkCorsOrigin(config = {}, context = {}) {
       rule: 'no-wildcard-cors',
       severity: isProduction ? 'error' : 'warn',
       title: 'Wildcard CORS origin detected',
-      message: 'corsOrigin is configured with a wildcard ("*"). Wildcard origins combined with credentials allow credential theft and violate cross-origin security.',
+      message: 'corsOrigin is configured with a wildcard ("*"). Credentialed browser requests require an explicit origin.',
       remediation: 'Replace wildcard ("*") with exact frontend domain origins (e.g. "https://app.example.com").'
     });
   }

@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 jest.mock('connect-mongo', () => {
   const session = require('express-session');
   return {
-    create: jest.fn().mockImplementation(() => new session.MemoryStore())
+    MongoStore: { create: jest.fn().mockImplementation(() => new session.MemoryStore()) }
   };
 });
 
@@ -75,4 +75,27 @@ describe('Production Secrets Enforcement (Issue #33 & Issue #32)', () => {
       });
     }).not.toThrow();
   });
+});
+
+it('rejects cross-origin form posts and reports only fully configured OAuth providers', async () => {
+  const connect = jest.spyOn(mongoose, 'connect').mockResolvedValue(undefined);
+  try {
+    const app = createAuthBackend({
+      corsOrigin: 'https://app.example.test',
+      enableOAuth: true,
+      oauth: {
+        google: { clientId: 'configured-google', clientSecret: 'test-only-secret' },
+        github: { clientId: 'incomplete-github' }
+      }
+    });
+    const api = require('supertest')(app);
+    await api.post('/api/auth/signin').set('Origin', 'https://other.example.test').expect(403);
+    const status = await api.get('/api/auth/oauth-status').expect(200);
+    expect(status.body.providers).toEqual({ google: true, github: false });
+    const redirect = await api.get('/api/auth/google').expect(302);
+    expect(new URL(redirect.headers.location).searchParams.get('state')).toBeTruthy();
+    await api.get('/api/auth/github').expect(403);
+  } finally {
+    connect.mockRestore();
+  }
 });

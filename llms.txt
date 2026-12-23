@@ -1,0 +1,11 @@
+# Dimsee
+
+> Express authentication and React components for applications using MongoDB.
+
+- [Getting started and API reference](https://github.com/sidd190/Dimsee/blob/main/README.md)
+- [Architecture](https://github.com/sidd190/Dimsee/blob/main/docs/ARCHITECTURE.md)
+- [Production configuration](https://github.com/sidd190/Dimsee/blob/main/SECURITY.md)
+- [Theme customization](https://github.com/sidd190/Dimsee/blob/main/CUSTOMIZATION.md)
+- [Migration notes](https://github.com/sidd190/Dimsee/blob/main/MIGRATION.md)
+
+Use `dimsee/backend` in Express and `dimsee/frontend` in React. Keep database credentials, OAuth credentials, and signing keys in the backend environment. Require an explicit frontend origin in production.

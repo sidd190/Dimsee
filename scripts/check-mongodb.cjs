@@ -1,0 +1,55 @@
+const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
+const mongoose = require('mongoose');
+const request = require('supertest');
+const { createAuthBackend, User } = require('dimsee/backend');
+
+async function verify() {
+  const url = new URL(process.env.DIMSEE_TEST_MONGO_URI);
+  assert.equal(url.protocol, 'mongodb:');
+  assert.equal(url.hostname, '127.0.0.1');
+  url.pathname = `/dimsee_smoke_${randomBytes(8).toString('hex')}`;
+
+  try {
+    const app = createAuthBackend({ mongoUri: url.href });
+    await app.locals.ready;
+    await User.init();
+
+    const browser = request.agent(app);
+    const password = 'a new test passphrase';
+    const identity = { username: 'smoke_user', email: 'smoke@example.test', password };
+    const signup = await browser.post('/api/auth/signup').send({
+      ...identity, confirmPassword: password
+    }).expect(200);
+    assert.equal(signup.body.user.email, identity.email);
+    assert.equal(signup.body.user.refreshToken, undefined);
+    const row = await User.findOne({ email: identity.email }).lean();
+    assert.match(row.refreshToken, /^[a-f0-9]{64}$/);
+    assert.notEqual(row.password, password);
+
+    await browser.get('/api/auth/me').expect(200);
+    await browser.get('/api/protected').expect(200);
+    const refresh = signup.headers['set-cookie'].find(value => value.startsWith('refreshToken='));
+    const cookie = refresh.split(';')[0];
+    const responses = await Promise.all([1, 2].map(() =>
+      request(app).post('/api/auth/refresh-token').set('Cookie', cookie)));
+    assert.deepEqual(responses.map(result => result.status).sort(), [200, 401]);
+
+    await browser.post('/api/auth/signout').expect(200);
+    await browser.get('/api/auth/me').expect(401);
+    const signin = await browser.post('/api/auth/signin').send(identity).expect(200);
+    const activeCookie = signin.headers['set-cookie']
+      .find(value => value.startsWith('refreshToken=')).split(';')[0];
+    await browser.post('/api/auth/signout').expect(200);
+    await request(app).post('/api/auth/refresh-token').set('Cookie', activeCookie).expect(401);
+    console.log('MongoDB auth smoke passed: signup, session, protected route, concurrent refresh, signin and signout.');
+  } finally {
+    if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  }
+}
+
+verify().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
