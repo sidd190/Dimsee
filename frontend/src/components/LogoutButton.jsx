@@ -24,16 +24,20 @@ const LogoutButton = ({
   const { user, signout } = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
+  const [failure, setFailure] = useState('');
+
   // Don't render if user is not authenticated
   if (!user) return null;
 
   const handleLogout = async () => {
+    setFailure('');
     setIsLoggingOut(true);
     try {
       const result = await signout();
+      if (!result.success) setFailure(result.message || 'Sign out failed. Please retry.');
       if (onLogout) onLogout(result);
     } catch (error) {
-      console.error('Logout error:', error);
+      setFailure('Sign out failed. Please retry.');
     } finally {
       setIsLoggingOut(false);
     }
@@ -117,6 +121,7 @@ const LogoutButton = ({
       >
         {isLoggingOut ? 'Signing out...' : 'Sign Out'}
       </button>
+      {failure && <span role="alert">{failure}</span>}
     </div>
   );
 };

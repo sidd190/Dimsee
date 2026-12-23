@@ -280,3 +280,16 @@ describe('Organization RBAC Middleware (Issue #106)', () => {
     });
   });
 });
+
+it.each(['constructor', 'unassigned', null])('denies unrecognized stored role %s', async role => {
+  const userId = new mongoose.Types.ObjectId().toString();
+  const orgId = new mongoose.Types.ObjectId().toString();
+  jest.spyOn(Organization, 'findById').mockReturnValue({
+    lean: async () => ({ members: [{ userId, role }] })
+  });
+  const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+  const next = jest.fn();
+  await requireRole('member')({ user: { userId }, params: { orgId } }, res, next);
+  expect(res.status).toHaveBeenCalledWith(403);
+  expect(next).not.toHaveBeenCalled();
+});

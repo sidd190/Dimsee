@@ -35,6 +35,18 @@ const SetPasswordButton = ({
   const [passwordError, setPasswordError] = useState('');
   const [isSettingPassword, setIsSettingPassword] = useState(false);
 
+  const dialog = React.useRef(null);
+  const Container = showPrompt ? 'dialog' : 'div';
+  React.useEffect(() => {
+    if (showPrompt && showForm) dialog.current?.showModal();
+  }, [showPrompt, showForm]);
+
+  function dismiss() {
+    setShowForm(false);
+    setPasswordData({ password: '', confirmPassword: '' });
+    setPasswordError('');
+  }
+
   // Don't render if user has password or no user
   if (!user || user.hasPassword) {
     return null;
@@ -62,6 +74,10 @@ const SetPasswordButton = ({
       return;
     }
 
+    if (new TextEncoder().encode(passwordData.password).length > 72) {
+      setPasswordError('Password must be at most 72 UTF-8 bytes');
+      return;
+    }
     setIsSettingPassword(true);
     try {
       const result = await setPassword(passwordData.password);
@@ -122,6 +138,7 @@ const SetPasswordButton = ({
     <div className="set-password-container" style={containerStyle}>
       {showPrompt && !showForm && (
         <button
+          type="button"
           onClick={() => setShowForm(true)}
           className={buttonClasses}
         >
@@ -130,16 +147,12 @@ const SetPasswordButton = ({
       )}
 
       {(!showPrompt || showForm) && (
-        <div className={`set-password-modal ${showPrompt ? '' : 'set-password-inline'} design-${design}`}>
+        <Container ref={dialog} aria-label="Set your password" onCancel={dismiss} className={`set-password-modal ${showPrompt ? '' : 'set-password-inline'} design-${design}`}>
           <div className="modal-header">
             <h3>Set Your Password</h3>
             {showPrompt && <button
               type="button"
-              onClick={() => {
-                setShowForm(false);
-                setPasswordData({ password: '', confirmPassword: '' });
-                setPasswordError('');
-              }}
+              onClick={dismiss}
               className="close-button"
               aria-label="Close"
             >
@@ -152,6 +165,8 @@ const SetPasswordButton = ({
               <input
                 type="password"
                 name="password"
+                autoComplete="new-password"
+                aria-label="New Password"
                 placeholder="New Password"
                 value={passwordData.password}
                 onChange={handlePasswordChange}
@@ -163,6 +178,8 @@ const SetPasswordButton = ({
               <input
                 type="password"
                 name="confirmPassword"
+                autoComplete="new-password"
+                aria-label="Confirm Password"
                 placeholder="Confirm Password"
                 value={passwordData.confirmPassword}
                 onChange={handlePasswordChange}
@@ -171,7 +188,7 @@ const SetPasswordButton = ({
               />
             </div>
             {passwordError && (
-              <p className="error-message">
+              <p role="alert" className="error-message">
                 {passwordError}
               </p>
             )}
@@ -185,7 +202,7 @@ const SetPasswordButton = ({
               </button>
             </div>
           </form>
-        </div>
+        </Container>
       )}
     </div>
   );

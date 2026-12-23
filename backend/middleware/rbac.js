@@ -88,7 +88,8 @@ function requireRole(minRole = 'member') {
         });
       }
 
-      const userRoleRank = ROLE_HIERARCHY[membership.role] || 0;
+      const userRoleRank = typeof membership.role === 'string' && Object.hasOwn(ROLE_HIERARCHY, membership.role)
+        ? ROLE_HIERARCHY[membership.role] : 0;
       const requiredRoleRank = ROLE_HIERARCHY[minRole];
 
       if (userRoleRank < requiredRoleRank) {

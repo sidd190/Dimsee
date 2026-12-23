@@ -31,30 +31,31 @@ const AuthProvider = ({ children, apiUrl = 'http://localhost:5000/api/auth', per
     withCredentials: true
   });
 
-  const checkAuth = async () => {
+  const checkAuth = async (signal) => {
     try {
-      const response = await authAPI.get('/me');
+      const response = await authAPI.get('/me', { signal });
+      if (signal?.aborted) return false;
       if (response.data.success) {
         saveUser(response.data.user);
         return true;
       }
       return false;
     } catch (error) {
-      console.log('Not authenticated');
+      if (signal?.aborted) return false;
       clearUser();
       return false;
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
   // Check auth state immediately when component mounts
   useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
     if (!persistUser) updateStoredUser(null);
-    const checkAuthState = async () => {
-      await checkAuth();
-    };
-    checkAuthState();
+    checkAuth(controller.signal);
+    return () => controller.abort();
   }, [apiUrl, persistUser]);
 
   const signup = async (userData) => {
@@ -103,10 +104,9 @@ const AuthProvider = ({ children, apiUrl = 'http://localhost:5000/api/auth', per
       clearUser();
       return { success: true };
     } catch (error) {
-      console.error('Signout error:', error);
-      // Clear local state even if request fails
-      clearUser();
-      return { success: false };
+      const message = 'Sign out failed. Check your connection and try again.';
+      setError(message);
+      return { success: false, message };
     }
   };
 
@@ -140,7 +140,7 @@ const AuthProvider = ({ children, apiUrl = 'http://localhost:5000/api/auth', per
     signin,
     signout,
     setPassword,
-    checkAuth,
+    checkAuth: () => checkAuth(),
     apiUrl
   };
 
