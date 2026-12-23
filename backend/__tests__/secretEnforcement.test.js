@@ -90,6 +90,7 @@ it('rejects cross-origin form posts and reports only fully configured OAuth prov
     });
     const api = require('supertest')(app);
     await api.post('/api/auth/signin').set('Origin', 'https://other.example.test').expect(403);
+    await api.post('/api/auth/signout').set('Sec-Fetch-Site', 'cross-site').expect(403);
     const status = await api.get('/api/auth/oauth-status').expect(200);
     expect(status.body.providers).toEqual({ google: true, github: false });
     const redirect = await api.get('/api/auth/google').expect(302);

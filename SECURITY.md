@@ -52,15 +52,16 @@ for:
 
 - **Secrets:** set strong, unique `JWT_SECRET` and `JWT_REFRESH_SECRET` (distinct
   values). Never ship the defaults to production.
-- **HTTPS:** terminate TLS in front of the backend; cookies are only `secure`
-  when `NODE_ENV=production`.
+- **HTTPS:** terminate TLS in front of the backend; cookies are secure in the production and scale presets and under NODE_ENV=production.
 - **CORS:** set `corsOrigin` to your exact frontend origin.
 - **Environment:** keep `.env` out of version control and rotate leaked secrets.
 - **Dependencies:** run `npm audit` and keep Dimsee and its deps current.
 
-Features such as email verification, MFA, and CSRF tokens are on the roadmap and
-tracked as hardening issues - see the security track in the contributor backlog.
-For user enrollment and recovery workflows, consult the [MFA Enrollment & Recovery Guide](MFA.md).
+See the [threat model](docs/ARCHITECTURE.md) and [factor recovery procedures](docs/STRONG_AUTH.md). Authentication POSTs check a supplied Origin against corsOrigin. Token cookies use Strict in production and Express uses Lax for top-level OAuth callbacks. The origin check supports non-browser clients without Origin. Keep application writes protected separately. Use a trusted reverse proxy and restrict cross-site scripts.
+
+New passwords use bcryptjs with bcryptCost 12 by default (integer 10–15). Each step doubles the work. Benchmark expected concurrency before raising it. The implementation preserves legacy bcrypt hashes and limits new passwords to 72 UTF-8 bytes. Argon2id offers memory-hard password storage but requires a separate resource budget and a dual-verifier migration for existing hashes. It is not an enabled algorithm here. Use checkPassword with a local breach corpus to reject compromised passwords without transmitting them.
+
+Run npm audit --audit-level=high after npm ci. CI repeats this on both supported Node lines. Review transitive findings before updating a lockfile.
 
 ## Disclosure
 

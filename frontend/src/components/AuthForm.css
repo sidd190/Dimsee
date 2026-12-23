@@ -265,3 +265,14 @@
     backdrop-filter: none;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-container.aurora {
+    background-size: 150% 140%, 135% 155%, auto;
+    animation: dimsee-aurora 16s ease-in-out infinite alternate;
+  }
+  @keyframes dimsee-aurora {
+    from { background-position: 0% 0%, 100% 100%, center; }
+    to { background-position: 80% 90%, 15% 10%, center; }
+  }
+}

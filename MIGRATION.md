@@ -70,3 +70,13 @@ If you encounter issues during migration, please open an issue on the [Dimsee Gi
 - Old session cookies signed directly with the access key may need a new login. New presets configure JWT issuer and audience. Older tokens without those claims will be rejected when verification is enabled.
 - Legacy tokens without session IDs can remain valid until expiry if you retain the previous signing keys and omit claim checks. Rotate credentials at cutover if immediate invalidation is required. Avoid running old and new session implementations concurrently.
 - The standalone server loads dotenv. Applications importing the library must load environment settings before calling the factory.
+
+## Schema rollout procedure
+
+1. Snapshot the auth database and test restoring it into a disposable environment. Inventory indexes and check for duplicate usernames or case-normalized email addresses before creating unique indexes. Resolve collisions with account owners.
+2. Rehearse using the exact target archive. Preserve ObjectIds and provider identifiers. Test profile population and sign-in for local and linked accounts. Test transaction support with the intended database role.
+3. Install additive fields and indexes first. Existing accounts without verifiedEmail, emailVerifiedAt or mfaEnabled start unverified and unenrolled. Do not mark an address verified without evidence. Create missing indexes with User.createIndexes() and Organization.createIndexes() during a maintenance window. Avoid syncIndexes() on shared databases because it may drop application indexes.
+4. Drain old writers before enabling the new session format. Use small resumable batches ordered by _id for application-specific backfills. Record the last successful ID and schema revision in a migration collection. Apply a conditional version predicate to every update so retries cannot overwrite newer changes.
+5. Check counts, duplicate errors and redacted login metrics. Keep the previous snapshot until old sessions expire and all new paths pass. To roll back incompatible session changes, stop writers, reconcile post-snapshot account changes and revoke incompatible credentials. Rehearse reauthentication rather than restoring stale live tokens.
+
+The backend still uses Mongoose's default connection. Host distinct authentication databases in separate processes. Do not override the compiled User model. Use the profile reference pattern in the deployment guide. Express 5, Mongoose 9, bcryptjs 3 and Zod 4 are exercised by the repository tests. Provider OAuth now uses oauth4webapi. Set absolute HTTPS callback URLs before migrating production. Old in-progress provider flows must restart.

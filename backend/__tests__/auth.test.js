@@ -46,6 +46,17 @@ describe('Authentication routes', () => {
       jwtSecret: 'test-access-secret', jwtRefreshSecret: 'test-refresh-secret',
       cookieMaxAge: 60000
     };
+    app.locals.oauthClients = Object.fromEntries(['google', 'github'].map(name => [name, {
+      start(req, destination) {
+        req.session.destination = destination;
+        return 'https://provider.example/' + name;
+      },
+      finish(req) {
+        const destination = req.session.destination;
+        delete req.session.destination;
+        return { user, destination };
+      }
+    }]));
     app.use(express.json());
     app.use(session({ secret: 'test-session-secret', resave: false, saveUninitialized: false }));
     app.use((req, res, next) => {

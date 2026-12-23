@@ -48,7 +48,7 @@ The sensitive endpoints share a budget of five attempts per client IP per minute
 
 Run `npx dimsee audit --preset production --json` with the server environment exported. `--config settings.json` accepts the supported posture fields as JSON. Do not commit secrets. `app.audit()` inspects resolved application settings. The report checks configuration only. It cannot verify external TLS, proxy behavior, delivery providers or database health.
 
-To screen new passwords against your own breach corpus, supply an async `checkPassword(password)` callback that returns true only when allowed. It runs during enrollment and signup. Keep the raw password inside your application and out of logs. No external breach service runs automatically.
+To screen new passwords locally, supply breachedPasswordHashes as a ReadonlySet of lowercase SHA-256 hex digests of exact UTF-8 passwords from your denied-password corpus. No corpus ships with the package. For additional policy, supply an async `checkPassword(password)` callback that returns true only when allowed. It runs during enrollment and signup. Keep the raw password inside your application and out of logs. No external breach service runs automatically.
 
 ## Optional email sign-in
 

@@ -11,7 +11,7 @@ async function verify() {
   url.pathname = `/dimsee_smoke_${randomBytes(8).toString('hex')}`;
 
   try {
-    const app = createAuthBackend({ mongoUri: url.href });
+    const app = createAuthBackend({ mongoUri: url.href, bcryptCost: 10, sessionFields: user => ({ label: user.username.toUpperCase() }) });
     await app.locals.ready;
     await User.init();
 
@@ -22,12 +22,14 @@ async function verify() {
       ...identity, confirmPassword: password
     }).expect(200);
     assert.equal(signup.body.user.email, identity.email);
+    assert.deepEqual(signup.body.user.custom, { label: 'SMOKE_USER' });
     assert.equal(signup.body.user.refreshToken, undefined);
     assert.equal(signup.body.user.authSessions, undefined);
     const row = await User.findOne({ email: identity.email }).select('+authSessions').lean();
     assert.equal(row.refreshToken, undefined);
     assert.match(row.authSessions[0].digest, /^[a-f0-9]{64}$/);
     assert.notEqual(row.password, password);
+    assert.equal(require('bcryptjs').getRounds(row.password), 10);
 
     await browser.get('/api/auth/me').expect(200);
     await browser.get('/api/protected').expect(200);

@@ -154,3 +154,7 @@ The form fills its parent up to 420px. Control alignment and page height on your
 ```
 
 Each input keeps its visible label when filled. Use a unique `id` prop for deterministic prefixes when server-rendering multiple forms with React versions below 18.
+
+## Shared design names
+
+Use modern, minimal, colorful, outline or rounded on AuthStatus, AuthForm, LogoutButton and SetPasswordButton. AuthStatus forwards design to its children unless you override formDesign, logoutDesign or setPasswordDesign. Form-only styles include monochrome, sunset, dark, terminal, retro, neobrutalist, pastel, glass and aurora.

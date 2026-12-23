@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "NodeNext",
+    "jsx": "react-jsx",
+    "allowJs": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "types": ["node","react"]
+  },
+  "include": ["types", "backend/**/*.ts", "frontend/src/**/*.ts", "frontend/src/**/*.tsx"]
+}

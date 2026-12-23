@@ -35,3 +35,19 @@ describe('deployment boundaries', () => {
     })).toThrow(/verifyUrl/);
   });
 });
+
+it('checks the local denied-password corpus before invoking application policy', async () => {
+  const { createHash } = require('node:crypto');
+  const password = 'fixture-only blocked password';
+  const hashes = new Set([createHash('sha256').update(password).digest('hex')]);
+  const custom = jest.fn().mockResolvedValue(true);
+  const settings = resolvePreset({ preset: 'production', breachedPasswordHashes: hashes, checkPassword: custom });
+  expect(await settings.checkPassword(password)).toBe(false);
+  expect(custom).not.toHaveBeenCalled();
+  expect(await settings.checkPassword('other fixture')).toBe(true);
+  expect(custom).toHaveBeenCalledTimes(1);
+});
+
+it.each([9, 16, 10.5, '12'])('rejects invalid bcrypt cost %s', bcryptCost => {
+  expect(() => resolvePreset({ bcryptCost })).toThrow(/bcryptCost/);
+});

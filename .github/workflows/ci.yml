@@ -60,12 +60,20 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Typecheck and test the packed API and documentation
+        run: |
+          npm run typecheck
+          npm run test:exports
+          node scripts/check-docs.cjs
+
       - name: Check sessions and shared limits on MongoDB
         env:
           DIMSEE_TEST_MONGO_URI: mongodb://127.0.0.1:${{ job.services.mongo.ports[27017] }}
         run: |
           npm run test:mongodb
           npm run test:tiers
+          node scripts/check-account-tools.cjs
+          npm run test:strong-auth
 
       - name: Check package contents
         run: npm pack --dry-run --ignore-scripts

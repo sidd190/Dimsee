@@ -37,3 +37,5 @@ Create an account, reload the tab, then sign out. Reload should read the account
 ## Design props
 
 AuthStatus accepts a shared `design` of modern, minimal, colorful, outline or rounded. Set `formDesign`, `logoutDesign` or `setPasswordDesign` to override one control. Glass and aurora are form-only themes. Use `formDesign="aurora"` on AuthStatus or `design="glass"` on AuthForm.
+
+The Next.js project exposes the App Router at / and the Pages Router at /account. Both use the same API URL.

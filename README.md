@@ -1,5 +1,6 @@
 # Dimsee: Full-Stack Authentication for the MERN Stack
 
+[![CI](https://github.com/sidd190/Dimsee/actions/workflows/ci.yml/badge.svg)](https://github.com/sidd190/Dimsee/actions/workflows/ci.yml)
 [![NPM Version](https://img.shields.io/npm/v/dimsee.svg)](https://www.npmjs.com/package/dimsee)
 [![NPM Downloads](https://img.shields.io/npm/dm/dimsee.svg)](https://www.npmjs.com/package/dimsee)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -7,11 +8,36 @@
 
 **Dimsee** is a drop-in authentication package for MERN applications. It pairs a configurable Express backend with a themeable React frontend, so you can add signup, login, OAuth, sessions, and protected routes without wiring auth from scratch.
 
-Stand up a secure backend with a single `createAuthBackend()` call, drop an `<AuthForm />` into your React app, and you have working authentication in minutes. See [CONTRIBUTING.md](CONTRIBUTING.md) to get involved, [SECURITY.md](SECURITY.md) for the security policy, and [MFA.md](MFA.md) for planned MFA enrollment and recovery specifications.
+Stand up a secure backend with a single `createAuthBackend()` call, drop an `<AuthForm />` into your React app, and you have working authentication in minutes. See [CONTRIBUTING.md](CONTRIBUTING.md) to get involved, [SECURITY.md](SECURITY.md) for the security policy, and [MFA.md](MFA.md) for MFA enrollment and recovery specifications.
 
 ## Repository build
 
 The [deployment guide](docs/DEPLOYMENT.md) covers the prototype, production and scale presets, runtime audits, email sign-in, MongoDB references and session migration. These changes are ahead of npm 0.6.9. Use the [packed examples](examples/README.md) to test this checkout.
+
+## Presets and secure setup
+
+Use prototype locally for in-memory Express sessions. Production uses persistent MongoDB sessions, secure cookies and configuration checks. Scale shares rate limits across instances. The preset option takes precedence over DIMSEE_PRESET. Supply explicit values such as jwtExpiry to override environment defaults. Fixed controls, including rotation and secure cookie policy, cannot be weakened through overrides.
+
+```js
+const { createAuthBackend } = require('dimsee/backend')
+
+async function start() {
+  const app = createAuthBackend({
+    preset: 'production',
+    mongoUri: process.env.MONGODB_URI,
+    corsOrigin: process.env.CORS_ORIGIN,
+    jwtSecret: process.env.JWT_SECRET,
+    jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
+    jwtExpiry: '10m'
+  })
+  await app.locals.ready
+  if (!app.audit().passed) throw Error('Review authentication policy')
+  app.listen(5000)
+}
+start().catch(() => { process.exitCode = 1 })
+```
+
+Supply the [required environment settings](docs/DEPLOYMENT.md) before startup. For local assistant integration, point an MCP client at the installed dimsee-docs binary or read dist/llms-full.txt. See [API.md](docs/API.md) for the resource and search interfaces.
 
 ## Features
 
@@ -145,7 +171,7 @@ The `AuthForm` component is the core of the Dimsee frontend. It is a highly conf
 | Prop          | Type       | Default                      | Description                                                                                              |
 |---------------|------------|------------------------------|----------------------------------------------------------------------------------------------------------|
 | `mode`        | `string`   | `'signin'`                   | Determines if the form is in `'signin'` or `'signup'` mode.                                              |
-| `design`      | `string`   | `'modern'` | A built-in theme name or your own CSS theme class. |
+| `design`      | `string`   | `'modern'` | modern, minimal, colorful, outline, rounded, monochrome, dark, sunset, retro, terminal, neobrutalist, pastel, glass, aurora or a custom CSS class. See [both modes](docs/themes/README.md). |
 | `onSuccess`   | `function` | `undefined`                  | Callback function executed on successful authentication. Receives response data.                           |
 | `onError`     | `function` | `undefined`                  | Callback function executed on authentication failure. Receives the error object.                         |
 | `className`   | `string`   | `''`                         | Additional CSS classes to apply to the component's root element for custom styling.                      |
@@ -241,11 +267,7 @@ Signup requests must include `username`, `email`, `password`, and `confirmPasswo
 
 ## Multi-Factor Authentication (MFA)
 
-Multi-Factor Authentication (MFA) is currently **not implemented** in Dimsee and is tracked on the project roadmap (see [SECURITY.md](SECURITY.md)). The codebase does not yet provide MFA enrollment, verification, recovery codes, or related authentication workflows.
-
-The **[MFA Enrollment & Recovery Guide](MFA.md)** (also available at [docs/mfa-enrollment-and-recovery.md](docs/mfa-enrollment-and-recovery.md)) outlines the planned architectural specifications and workflows (TOTP app pairing, emergency recovery codes, daily sign-in challenges, and account recovery) for when MFA is implemented in a future release.
-
----
+Use [SecuritySettings and the setup guide](docs/STRONG_AUTH.md) for passkeys, authenticator enrollment and recovery. See [email and organization tools](docs/ACCOUNT_TOOLS.md), [API reference](docs/API.md) and [TypeScript inference](docs/TYPES.md).
 
 ## Backend: `createAuthBackend`
 

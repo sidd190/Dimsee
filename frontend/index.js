@@ -17,3 +17,5 @@ export default {
   AuthStatus,
   useAuth
 };
+export { MagicLinkForm, VerifyEmail, OrganizationPanel } from './src/components/AccountTools';
+export { default as SecuritySettings } from './src/components/SecuritySettings';
