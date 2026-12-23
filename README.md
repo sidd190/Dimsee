@@ -407,3 +407,9 @@ The library supports Node.js 22 and newer. For a local database smoke test after
 
 - [Architecture and request flows](docs/ARCHITECTURE.md)
 - [Migration guide](MIGRATION.md)
+
+## Check production settings before starting the server
+
+After installing a package built from this branch, run `npx dimsee audit` in the same environment as your server. Use `npx dimsee audit --json` for CI. From this checkout, run `npm run build` and then `node scripts/dimsee.cjs audit`.
+
+The CLI reads exported `JWT_SECRET`, `JWT_REFRESH_SECRET`, optional `SESSION_SECRET`, and `CORS_ORIGIN` (falling back to `FRONTEND_URL`). It always evaluates production rules. It reads no application code and opens no database connection. Exit status 0 means the settings passed, 1 means a policy failure, and 2 means invalid arguments. For credentials supplied through code, call `audit(config, { env: 'production' })` instead.

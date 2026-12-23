@@ -138,4 +138,19 @@ We welcome contributions! If you've created a great new design, you can add it a
     *   Push to your fork and submit a pull request to the main repository.
     *   In your pull request description, include a screenshot of your new theme in action!
 
-Thank you for helping make this component better! 
+Thank you for helping make this component better!
+## Embed the form
+
+The form fills its parent up to 420px. Control alignment and page height on your wrapper. The component uses local system fonts and scoped styles. To adapt the default theme, set its color and radius variables in your stylesheet.
+
+```css
+.account .auth-container.modern {
+  --surface: white;
+  --ink: #122129;
+  --accent: #1645a6;
+  --action-text: white;
+  --corner: 6px;
+}
+```
+
+Each input keeps its visible label when filled. Use a unique `id` prop for deterministic prefixes when server-rendering multiple forms with React versions below 18.

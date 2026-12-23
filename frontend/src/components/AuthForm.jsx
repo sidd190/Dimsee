@@ -22,6 +22,7 @@ const AuthForm = ({
     password: '',
     confirmPassword: ''
   });
+  const form = React.useRef(null);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [oAuthStatus, setOAuthStatus] = useState({
@@ -59,7 +60,7 @@ const AuthForm = ({
       [name]: value
     }));
     
-    // Clear specific error when user starts typing
+    if (errors.general) setErrors(previous => ({ ...previous, general: null }));
     if (errors[name]) {
       setErrors(prev => ({
         ...prev,
@@ -106,13 +107,15 @@ const AuthForm = ({
     }
 
     setErrors(newErrors);
+    const [firstError] = Object.keys(newErrors);
+    if (firstError) form.current.elements.namedItem(firstError)?.focus();
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!validateForm()) return;
+    if (isSubmitting || !validateForm()) return;
 
     setIsSubmitting(true);
     
@@ -131,17 +134,18 @@ const AuthForm = ({
           confirmPassword: ''
         });
       } else {
-        if (result.errors) {
-          const fieldErrors = {};
-          result.errors.forEach(error => {
-            fieldErrors[error.field] = error.message;
-          });
-          setErrors(fieldErrors);
+        const fieldErrors = {};
+        for (const { field, message } of result.errors || []) {
+          fieldErrors[Object.hasOwn(formData, field) ? field : 'general'] = message;
         }
+        if (!Object.keys(fieldErrors).length) {
+          fieldErrors.general = result.message || 'Could not continue. Please try again.';
+        }
+        setErrors(fieldErrors);
         if (onError) onError(result);
       }
     } catch (error) {
-      console.error('Form submission error:', error);
+      setErrors({ general: 'Could not reach the server. Please try again.' });
       if (onError) onError({ success: false, message: 'An unexpected error occurred' });
     } finally {
       setIsSubmitting(false);
@@ -170,10 +174,18 @@ const AuthForm = ({
     setFormData({ username: '', email: '', password: '', confirmPassword: '' });
   };
 
+  const creating = effectiveMode === 'signup';
+  const fields = [
+    ...(creating ? [{ name: 'username', label: 'Username', type: 'text', autocomplete: 'username' }] : []),
+    { name: 'email', label: 'Email Address', type: 'email', autocomplete: 'email', placeholder: 'you@example.com' },
+    { name: 'password', label: 'Password', type: 'password', autocomplete: creating ? 'new-password' : 'current-password' },
+    ...(creating ? [{ name: 'confirmPassword', label: 'Confirm Password', type: 'password', autocomplete: 'new-password' }] : [])
+  ];
+
   return (
     <div className={`auth-container ${design} ${className}`}>
 
-      <form onSubmit={handleSubmit} className="auth-form">
+      <form ref={form} noValidate onSubmit={handleSubmit} className="auth-form" aria-busy={isSubmitting}>
         <div className="form-header">
           <h2 className="form-title">
             {effectiveMode === 'signup' ? 'Create an account' : 'Sign in'}
@@ -223,129 +235,49 @@ const AuthForm = ({
         )}
 
         <div className="form-body">
-          {effectiveMode === 'signup' && (
-            <div className="input-group">
-              <div className="input-wrapper">
-                <label htmlFor={`${formId}-username`} className="sr-only">
-                  Username
-                </label>
-                <input
-                  id={`${formId}-username`}
-                  type="text"
-                  name="username"
-                  autoComplete="username"
-                  placeholder="Username"
-                  value={formData.username}
-                  onChange={handleChange}
-                  className={`form-input ${errors.username ? 'error' : ''}`}
-                  disabled={isSubmitting}
-                  aria-invalid={Boolean(errors.username)}
-                  aria-describedby={errors.username ? `${formId}-username-error` : undefined}
-                />
+          {errors.general && <p role="alert" className="error-message">{errors.general}</p>}
+          {fields.map(({ name, label, type, autocomplete, placeholder }) => {
+            const fieldId = formId + '-' + name;
+            const isPassword = type === 'password';
+            const visible = visiblePasswords[name];
+            const error = errors[name];
+            const showHint = name === 'password' && effectiveMode === 'signup';
+            return (
+              <div className="input-group" key={name}>
+                <label htmlFor={fieldId}>{label}</label>
+                <div className="input-wrapper">
+                  <input
+                    id={fieldId}
+                    name={name}
+                    type={visible ? 'text' : type}
+                    autoComplete={autocomplete}
+                    placeholder={placeholder}
+                    value={formData[name]}
+                    onChange={handleChange}
+                    className={error ? 'form-input error' : 'form-input'}
+                    disabled={isSubmitting}
+                    required
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? fieldId + '-error' : showHint ? fieldId + '-hint' : undefined}
+                  />
+                  {isPassword && (
+                    <button
+                      type="button"
+                      className="password-toggle-btn"
+                      aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
+                      aria-controls={fieldId}
+                      disabled={isSubmitting}
+                      onClick={() => setVisiblePasswords(value => ({ ...value, [name]: !value[name] }))}
+                    >
+                      {visible ? 'Hide' : 'Show'}
+                    </button>
+                  )}
+                </div>
+                {error && <p role="alert" id={fieldId + '-error'} className="error-message">{error}</p>}
+                {showHint && !error && <p id={fieldId + '-hint'} className="field-hint">Use at least 12 characters.</p>}
               </div>
-              {errors.username && (
-                <p id={`${formId}-username-error`} className="error-message">
-                  {errors.username}
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="input-group">
-            <div className="input-wrapper">
-              <label htmlFor={`${formId}-email`} className="sr-only">
-                Email Address
-              </label>
-              <input
-                id={`${formId}-email`}
-                type="email"
-                name="email"
-                autoComplete="email"
-                placeholder="Email Address"
-                value={formData.email}
-                onChange={handleChange}
-                className={`form-input ${errors.email ? 'error' : ''}`}
-                disabled={isSubmitting}
-                aria-invalid={Boolean(errors.email)}
-                aria-describedby={errors.email ? `${formId}-email-error` : undefined}
-              />
-            </div>
-            {errors.email && (
-              <p id={`${formId}-email-error`} className="error-message">
-                {errors.email}
-              </p>
-            )}
-          </div>
-
-          <div className="input-group">
-            <div className="input-wrapper">
-              <label htmlFor={`${formId}-password`} className="sr-only">
-                Password
-              </label>
-              <input
-                id={`${formId}-password`}
-                type={visiblePasswords.password ? 'text' : 'password'}
-                name="password"
-                autoComplete={effectiveMode === 'signup' ? 'new-password' : 'current-password'}
-                placeholder="Password"
-                value={formData.password}
-                onChange={handleChange}
-                className={`form-input ${errors.password ? 'error' : ''}`}
-                disabled={isSubmitting}
-                aria-invalid={Boolean(errors.password)}
-                aria-describedby={errors.password ? `${formId}-password-error` : undefined}
-              />
-              <button
-                type="button"
-                className="password-toggle-btn"
-                aria-label={visiblePasswords.password ? 'Hide password' : 'Show password'}
-                onClick={() => setVisiblePasswords(value => ({ ...value, password: !value.password }))}
-              >
-                {visiblePasswords.password ? 'Hide' : 'Show'}
-              </button>
-            </div>
-            {errors.password && (
-              <p id={`${formId}-password-error`} className="error-message">
-                {errors.password}
-              </p>
-            )}
-          </div>
-
-          {effectiveMode === 'signup' && (
-            <div className="input-group">
-              <div className="input-wrapper">
-                <label htmlFor={`${formId}-confirmPassword`} className="sr-only">
-                  Confirm Password
-                </label>
-                <input
-                  id={`${formId}-confirmPassword`}
-                  type={visiblePasswords.confirmPassword ? 'text' : 'password'}
-                  name="confirmPassword"
-                  autoComplete="new-password"
-                  placeholder="Confirm Password"
-                  value={formData.confirmPassword}
-                  onChange={handleChange}
-                  className={`form-input ${errors.confirmPassword ? 'error' : ''}`}
-                  disabled={isSubmitting}
-                  aria-invalid={Boolean(errors.confirmPassword)}
-                  aria-describedby={errors.confirmPassword ? `${formId}-confirmPassword-error` : undefined}
-                />
-                <button
-                  type="button"
-                  className="password-toggle-btn"
-                  aria-label={visiblePasswords.confirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                  onClick={() => setVisiblePasswords(value => ({ ...value, confirmPassword: !value.confirmPassword }))}
-                >
-                  {visiblePasswords.confirmPassword ? 'Hide' : 'Show'}
-                </button>
-              </div>
-              {errors.confirmPassword && (
-                <p id={`${formId}-confirmPassword-error`} className="error-message">
-                  {errors.confirmPassword}
-                </p>
-              )}
-            </div>
-          )}
+            );
+          })}
 
           <button
             type="submit"
@@ -365,27 +297,16 @@ const AuthForm = ({
               )}
             </span>
           </button>
-          <div style={{ textAlign: 'center', marginTop: '18px' }}>
-            {effectiveMode === 'signup' ? (
-              <button
-                type="button"
-                className="switch-mode-link"
-                onClick={handleModeSwitch}
-                style={{ background: 'none', border: 'none', color: '#667eea', cursor: 'pointer', fontWeight: 500, fontSize: '1rem', textDecoration: 'underline', padding: 0 }}
-              >
-                Already have an account? <span>Sign In</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="switch-mode-link"
-                onClick={handleModeSwitch}
-                style={{ background: 'none', border: 'none', color: '#667eea', cursor: 'pointer', fontWeight: 500, fontSize: '1rem', textDecoration: 'underline', padding: 0 }}
-              >
-                Don&apos;t have an account? <span>Sign Up</span>
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            className="switch-mode-link"
+            disabled={isSubmitting}
+            onClick={handleModeSwitch}
+          >
+            {effectiveMode === 'signup' ? 'Already registered? ' : 'New here? '}
+            <span>{effectiveMode === 'signup' ? 'Sign In' : 'Sign Up'}</span>
+          </button>
+
         </div>
       </form>
     </div>

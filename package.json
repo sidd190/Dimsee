@@ -28,7 +28,8 @@
     "SECURITY.md",
     "MIGRATION.md",
     "CUSTOMIZATION.md",
-    "llms.txt"
+    "llms.txt",
+    "scripts/dimsee.cjs"
   ],
   "scripts": {
     "test": "jest --passWithNoTests",
@@ -110,5 +111,8 @@
   "engines": {
     "node": ">=22.0.0"
   },
-  "readmeFilename": "README.md"
+  "readmeFilename": "README.md",
+  "bin": {
+    "dimsee": "scripts/dimsee.cjs"
+  }
 }

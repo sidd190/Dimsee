@@ -35,18 +35,12 @@ const createAuthBackend = (config = {}) => {
     oauth = {}
   } = config;
 
+  const settings = { jwtSecret, jwtRefreshSecret, sessionSecret, corsOrigin };
   if (process.env.NODE_ENV === 'production') {
-    for (const [name, secret] of Object.entries({ jwtSecret, jwtRefreshSecret, sessionSecret })) {
-      if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32 || /change-in-production$/.test(secret)) {
-        throw new Error(`Dimsee: Insecure default or empty ${name}. Configure a random secret of at least 32 bytes.`);
-      }
-    }
-    if (jwtSecret === jwtRefreshSecret) {
-      throw new Error('Dimsee: jwtSecret and jwtRefreshSecret must be distinct');
-    }
-    if (typeof corsOrigin !== 'string' || !/^https:\/\/[^/*]+$/.test(corsOrigin) ||
-        new URL(corsOrigin).origin !== corsOrigin) {
-      throw new Error('Dimsee: corsOrigin must be an explicit HTTPS origin in production');
+    const report = audit(settings);
+    if (!report.passed) {
+      const errors = report.findings.map(item => item.title + ' — ' + item.message);
+      throw new Error('Dimsee: ' + errors.join('\n'));
     }
   }
 
@@ -107,12 +101,10 @@ const createAuthBackend = (config = {}) => {
 
   // Make config available to routes
   app.locals.authConfig = {
-    jwtSecret,
+    ...settings,
     jwtExpiry,
-    jwtRefreshSecret,
     jwtRefreshExpiry,
     cookieMaxAge,
-    corsOrigin,
     enableOAuth,
     configuredProviders,
     mongoUri

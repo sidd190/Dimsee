@@ -64,3 +64,23 @@ describe('audit check: distinct access and refresh JWT secrets (Issue #73)', () 
     expect(report.counts.error).toBe(0);
   });
 });
+
+test.each([
+  { jwtSecret: 'short' },
+  { jwtRefreshSecret: ' '.repeat(40) },
+  { sessionSecret: 'short' },
+  { corsOrigin: 'https://example.com/path' },
+  { corsOrigin: 'https://*.example.com' },
+  { corsOrigin: 'http://localhost:3000' },
+  { corsOrigin: ['https://example.com'] }
+])('rejects invalid production settings without echoing credentials', override => {
+  const config = {
+    jwtSecret: 'a'.repeat(40),
+    jwtRefreshSecret: 'b'.repeat(40),
+    corsOrigin: 'https://app.example.com',
+    ...override
+  };
+  const report = audit(config, { env: 'production' });
+  expect(report.passed).toBe(false);
+  expect(JSON.stringify(report)).not.toContain('short');
+});
