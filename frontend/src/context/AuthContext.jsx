@@ -3,25 +3,10 @@ import axios from 'axios';
 
 const AuthContext = createContext();
 
-function updateStoredUser(user) {
-  try {
-    if (typeof window === 'undefined') return;
-    if (user) window.localStorage.setItem('user', JSON.stringify(user));
-    else window.localStorage.removeItem('user');
-  } catch {
-    // Auth still works when browser policy disables storage.
-  }
-}
-
-const AuthProvider = ({ children, apiUrl = 'http://localhost:5000/api/auth', persistUser = false }) => {
-  const [user, setUser] = useState(null);
+const AuthProvider = ({ children, apiUrl = 'http://localhost:5000/api/auth' }) => {
+  const [user, saveUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
-  const saveUser = (userData) => {
-    setUser(userData);
-    updateStoredUser(persistUser ? userData : null);
-  };
 
   const clearUser = () => saveUser(null);
 
@@ -39,6 +24,7 @@ const AuthProvider = ({ children, apiUrl = 'http://localhost:5000/api/auth', per
         saveUser(response.data.user);
         return true;
       }
+      clearUser();
       return false;
     } catch (error) {
       if (signal?.aborted) return false;
@@ -53,10 +39,10 @@ const AuthProvider = ({ children, apiUrl = 'http://localhost:5000/api/auth', per
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    if (!persistUser) updateStoredUser(null);
+    clearUser();
     checkAuth(controller.signal);
     return () => controller.abort();
-  }, [apiUrl, persistUser]);
+  }, [apiUrl]);
 
   const signup = async (userData) => {
     try {

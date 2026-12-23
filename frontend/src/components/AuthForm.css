@@ -216,3 +216,52 @@
 @media (prefers-reduced-motion: reduce) {
   .auth-container button, .auth-container .form-input { transition: none; }
 }
+
+.auth-container.outline .submit-button {
+  color: var(--accent);
+  border: 2px solid currentColor;
+  background: var(--surface);
+}
+.auth-container.outline .submit-button:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--action-text);
+}
+.auth-container.rounded { --corner: 24px; }
+.auth-container.rounded .auth-form { border-radius: 24px; }
+
+.auth-container:is(.glass, .aurora) {
+  --surface: #172139;
+  --ink: #f7f9ff;
+  --muted: #d2d9ec;
+  --accent: #b9d6ff;
+  --action-text: #08172a;
+  --line: #a0acc6;
+  --error: #ffc2be;
+  padding: clamp(8px, 3%, 22px);
+  box-sizing: border-box;
+  border-radius: 22px;
+}
+.auth-container.glass {
+  background: radial-gradient(ellipse at 15% 0, #7162b8, transparent 60%),
+    linear-gradient(130deg, #142f50, #32173f);
+}
+.auth-container.glass .auth-form {
+  background: rgb(16 24 49 / 74%);
+  backdrop-filter: blur(14px);
+}
+.auth-container.aurora {
+  --surface: #072835;
+  --accent: #7af9cc;
+  --muted: #c1e2e6;
+  background: radial-gradient(ellipse at 0 20%, #49bba5, transparent 53%),
+    radial-gradient(ellipse at 95% 70%, #776cd5, transparent 57%), #031724;
+}
+.auth-container.aurora .auth-form {
+  background: linear-gradient(146deg, #072835eb, #09192cf5);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .auth-container:is(.glass, .aurora) .auth-form {
+    background: var(--surface);
+    backdrop-filter: none;
+  }
+}

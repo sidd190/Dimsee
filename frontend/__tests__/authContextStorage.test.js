@@ -1,33 +1,38 @@
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
+const axios = require('axios');
+const { default: AuthProvider, AuthContext } = require('../src/context/AuthContext');
 
-describe('AuthContext in-memory state and localStorage security', () => {
-  let localStorageMock;
+jest.mock('axios', () => ({ create: jest.fn() }));
 
-  beforeEach(() => {
-    localStorageMock = {
-      getItem: jest.fn(),
-      setItem: jest.fn(),
-      removeItem: jest.fn(),
-      clear: jest.fn()
-    };
-    global.localStorage = localStorageMock;
-    global.window = { localStorage: localStorageMock };
-  });
-
+describe('server-owned sessions', () => {
   afterEach(() => {
-    delete global.localStorage;
     delete global.window;
+    delete global.localStorage;
   });
 
-  it('renders AuthProvider with in-memory user by default without writing to localStorage', () => {
-    const AuthProvider = require('../src/context/AuthContext').default;
-    const html = renderToStaticMarkup(
-      React.createElement(AuthProvider, null, React.createElement('div', null, 'App Content'))
-    );
+  it.each([false, true])('never reads or mutates host storage, even with legacy persistUser=%s', async persistUser => {
+    const storage = { getItem: jest.fn(), setItem: jest.fn(), removeItem: jest.fn(), clear: jest.fn() };
+    global.window = { localStorage: storage };
+    global.localStorage = storage;
+    const data = { success: true, user: { username: 'example' } };
+    const api = { get: jest.fn().mockResolvedValue({ data }), post: jest.fn().mockResolvedValue({ data }) };
+    axios.create.mockReturnValue(api);
+    let auth;
+    function Consumer() {
+      auth = React.useContext(AuthContext);
+      return auth.user?.username || 'Guest';
+    }
 
-    expect(html).toContain('App Content');
-    // Ensure setItem was NOT called during initialization/default render
-    expect(localStorageMock.setItem).not.toHaveBeenCalled();
+    const markup = renderToStaticMarkup(
+      React.createElement(AuthProvider, { persistUser }, React.createElement(Consumer))
+    );
+    expect(markup).toBe('Guest');
+    expect(await auth.checkAuth()).toBe(true);
+    expect(api.get).toHaveBeenCalledWith('/me', expect.any(Object));
+    for (const action of ['signup', 'signin', 'setPassword', 'signout']) {
+      expect(await auth[action]({})).toMatchObject({ success: true });
+    }
+    for (const method of Object.values(storage)) expect(method).not.toHaveBeenCalled();
   });
 });

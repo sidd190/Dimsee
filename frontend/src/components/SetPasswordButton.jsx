@@ -161,32 +161,28 @@ const SetPasswordButton = ({
           </div>
 
           <form onSubmit={handleSetPassword}>
-            <div className="input-group">
+            <label className="input-group">New password
               <input
                 type="password"
                 name="password"
                 autoComplete="new-password"
-                aria-label="New Password"
-                placeholder="New Password"
                 value={passwordData.password}
                 onChange={handlePasswordChange}
                 className={`form-input ${passwordError ? 'error' : ''}`}
                 disabled={isSettingPassword}
               />
-            </div>
-            <div className="input-group">
+            </label>
+            <label className="input-group">Confirm password
               <input
                 type="password"
                 name="confirmPassword"
                 autoComplete="new-password"
-                aria-label="Confirm Password"
-                placeholder="Confirm Password"
                 value={passwordData.confirmPassword}
                 onChange={handlePasswordChange}
                 className={`form-input ${passwordError ? 'error' : ''}`}
                 disabled={isSettingPassword}
               />
-            </div>
+            </label>
             {passwordError && (
               <p role="alert" className="error-message">
                 {passwordError}

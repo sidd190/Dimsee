@@ -92,3 +92,13 @@
   outline: 2px solid #dc2626;
   outline-offset: 2px;
 }
+
+.logout-button.design-colorful {
+  background: #2140bf;
+  color: white;
+}
+.logout-button.design-colorful:hover:not(:disabled) { background: #182e8d; }
+.logout-button.design-colorful:disabled { cursor: wait; opacity: .68; }
+@media (prefers-reduced-motion: reduce) {
+  .logout-button { transition: none; }
+}

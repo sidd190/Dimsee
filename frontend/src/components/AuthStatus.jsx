@@ -6,13 +6,14 @@ import SetPasswordButton from './SetPasswordButton';
 import './AuthStatus.css';
 
 const AuthStatus = ({
+  design = 'modern',
   // Form props
   showForm = true,
   formMode = 'signin',
-  formDesign = 'modern',
+  formDesign = design,
   
   // Logout props
-  logoutDesign = 'modern',
+  logoutDesign = design,
   logoutPosition = 'inline',  // 'inline', 'fixed', or custom position object
   logoutPositionValues = {    // Used when logoutPosition is 'fixed'
     top: undefined,
@@ -26,7 +27,7 @@ const AuthStatus = ({
 
   // Set Password props
   showSetPassword = false,
-  setPasswordDesign = 'modern',
+  setPasswordDesign = design,
   setPasswordPosition = 'inline',  // 'inline', 'fixed', or custom position object
   setPasswordPositionValues = {    // Used when setPasswordPosition is 'fixed'
     top: undefined,
@@ -64,7 +65,7 @@ const AuthStatus = ({
   // Show loading state
   if (loading) {
     return (
-      <div className={className} style={{ ...loadingStyle, ...style }}>
+      <div role="status" className={className} style={{ ...loadingStyle, ...style }}>
         {loadingComponent || <div>Loading...</div>}
       </div>
     );
@@ -74,28 +75,27 @@ const AuthStatus = ({
   if (user) {
     return (
       <div className={className} style={style}>
-        {/* Show set password button for OAuth users */}
-        {showSetPassword && (
-          <SetPasswordButton
-            design={setPasswordDesign}
-            position={setPasswordPosition}
-            positionValues={setPasswordPositionValues}
-            size={setPasswordSize}
-            onSuccess={onAuthSuccess}
-            onError={onAuthError}
-          />
-        )}
+        <div className="dimsee-account-actions">
+          {showSetPassword && (
+            <SetPasswordButton
+              design={setPasswordDesign}
+              position={setPasswordPosition}
+              positionValues={setPasswordPositionValues}
+              size={setPasswordSize}
+              onSuccess={onAuthSuccess}
+              onError={onAuthError}
+            />
+          )}
 
-        {/* Always show logout button when authenticated */}
-        <LogoutButton
-          design={logoutDesign}
-          position={logoutPosition}
-          positionValues={logoutPositionValues}
-          size={logoutSize}
-          showUserInfo={showUserInfo}
-          onLogout={onLogout}
-        />
-        
+          <LogoutButton
+            design={logoutDesign}
+            position={logoutPosition}
+            positionValues={logoutPositionValues}
+            size={logoutSize}
+            showUserInfo={showUserInfo}
+            onLogout={onLogout}
+          />
+        </div>
         {/* Show custom authenticated content */}
         {children}
       </div>

@@ -96,7 +96,7 @@ const LogoutButton = ({
 
   const userInfoStyle = {
     fontSize: '14px',
-    color: '#6b7280'
+    overflowWrap: 'anywhere'
   };
 
   const containerStyle = getContainerStyle();
@@ -117,7 +117,7 @@ const LogoutButton = ({
         onClick={handleLogout}
         disabled={isLoggingOut}
         className={buttonClasses}
-        title={`Sign out ${user.username}`}
+        title={`Sign out ${user.username || user.email}`}
       >
         {isLoggingOut ? 'Signing out...' : 'Sign Out'}
       </button>
