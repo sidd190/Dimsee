@@ -1,4 +1,5 @@
 // Standalone entry point using the same configuration as library consumers.
+require('dotenv').config();
 const { createAuthBackend } = require('./index');
 
 const app = createAuthBackend({

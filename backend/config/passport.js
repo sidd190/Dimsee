@@ -1,4 +1,5 @@
-const { randomBytes } = require('node:crypto');
+const { sessionFilter } = require('../services/credentials');
+const { randomBytes, randomUUID } = require('node:crypto');
 const { Passport } = require('passport');
 const LocalStrategy = require('passport-local').Strategy;
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
@@ -30,12 +31,14 @@ function createPassport() {
   ));
 
   passport.serializeUser((user, done) => {
-    done(null, user.id);
+    done(null, { id: user.id, sid: user.$locals?.loginSid || randomUUID() });
   });
 
   passport.deserializeUser(async (id, done) => {
     try {
-      const user = await User.findById(id);
+      const user = typeof id === 'string'
+        ? await User.findById(id) // Pre-upgrade session.
+        : await User.findOne(sessionFilter(id.id, id.sid));
       done(null, user);
     } catch (error) {
       done(error, null);

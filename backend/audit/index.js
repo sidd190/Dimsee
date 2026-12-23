@@ -1,6 +1,8 @@
 // backend/audit/index.js
 'use strict';
 
+const { resolvePreset, lockedControls } = require('../presets');
+const { checkPosture } = require('./checks/posture');
 const { checkJwtSecrets } = require('./checks/jwtSecrets');
 const { checkCorsOrigin } = require('./checks/corsOrigin');
 const { formatHumanReport } = require('./reporters/human');
@@ -9,10 +11,7 @@ const { formatJsonReport } = require('./reporters/json');
 /**
  * Registry of available audit checks.
  */
-const CHECKS = [
-  checkJwtSecrets,
-  checkCorsOrigin
-];
+const CHECKS = Object.freeze([checkJwtSecrets, checkCorsOrigin, checkPosture]);
 
 /**
  * Runs security audit on a Dimsee configuration or running app instance.
@@ -22,23 +21,53 @@ const CHECKS = [
  * @returns {Object|string} Audit report object or formatted string
  */
 function audit(input = {}, options = {}) {
-  let config = input;
-  if (input && input.locals && input.locals.authConfig) {
-    config = input.locals.authConfig;
-  }
-
-  const env = options.env || process.env.NODE_ENV || 'development';
+  const running = input?.locals && Object.hasOwn(input.locals, 'authConfig');
+  const supplied = running ? input.locals.authConfig : input;
+  const resolved = running || options.resolved;
+  const preset = supplied?.preset === undefined && !resolved ? process.env.DIMSEE_PRESET : supplied?.preset;
+  const known = preset === undefined || ['prototype', 'production', 'scale'].includes(preset);
+  const target = options.env || process.env.NODE_ENV || 'development';
+  const env = (resolved && supplied?.production === true) || preset === 'production' || preset === 'scale'
+    ? 'production' : target;
   const findings = [];
-
-  for (const check of CHECKS) {
-    const checkResult = check(config, { env, ...options });
-    if (checkResult) {
-      if (Array.isArray(checkResult)) {
-        findings.push(...checkResult);
-      } else {
-        findings.push(checkResult);
+  let config;
+  if (known && supplied && typeof supplied === 'object' && !Array.isArray(supplied)) {
+    if (resolved) {
+      // Never backfill a missing runtime setting from defaults or process.env.
+      config = supplied;
+    } else {
+      try {
+        config = resolvePreset(supplied, { ...process.env, NODE_ENV: env });
+      } catch {
+        // Resolver errors can contain input values. Keep CI reports free of config data.
       }
     }
+  }
+  if (!config) {
+    findings.push({
+      id: known ? 'invalid-config' : 'invalid-preset',
+      rule: 'configuration',
+      severity: 'error',
+      title: 'Invalid Dimsee configuration',
+      message: 'The settings could not be resolved for this environment.',
+      remediation: 'Check the preset, deployment environment and configuration types.'
+    });
+  } else {
+    if (!resolved) {
+      for (const key of lockedControls) {
+        if (Object.hasOwn(supplied, key) && supplied[key] !== config[key]) {
+          findings.push({
+            id: 'preset-override-' + key,
+            rule: 'preset-overrides',
+            severity: 'error',
+            title: 'Unsupported override for ' + key,
+            message: 'The requested setting conflicts with a fixed preset control.',
+            remediation: 'Remove the conflicting setting or choose the appropriate preset.'
+          });
+        }
+      }
+    }
+    for (const check of CHECKS) findings.push(...check(config, { env, resolved: true }));
   }
 
   const passed = findings.every(f => f.severity !== 'error');
@@ -49,6 +78,7 @@ function audit(input = {}, options = {}) {
   };
 
   const rawReport = {
+    preset: known ? preset || 'legacy' : 'unknown',
     passed,
     counts,
     findings,
@@ -69,6 +99,7 @@ function audit(input = {}, options = {}) {
 module.exports = {
   audit,
   CHECKS,
+  checkPosture,
   checkJwtSecrets,
   checkCorsOrigin,
   formatHumanReport,

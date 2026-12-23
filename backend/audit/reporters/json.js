@@ -15,6 +15,7 @@ function formatJsonReport(report = {}, options = {}) {
   const jsonObject = {
     version: '1.0.0',
     tool: 'dimsee-audit',
+    preset: report.preset,
     timestamp: report.timestamp || new Date().toISOString(),
     status: report.passed ? 'passed' : 'failed',
     passed: Boolean(report.passed),

@@ -1,7 +1,6 @@
 // backend/routes/auth.js - Authentication Routes
-const { createHash, randomUUID } = require('node:crypto');
+const { issueTokens, legacyMatch, startFamily, revokeFamily, rotate, verifyToken } = require('../services/credentials');
 const express = require('express');
-const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const passport = require('passport');
 const User = require('../models/User');
@@ -104,36 +103,36 @@ const finishOAuth = async (req, res, next) => {
   }
 };
 
-// Preserve legacy refresh records until their next successful rotation.
-const hashRefreshToken = (token) => createHash('sha256').update(token).digest('hex');
-const refreshFilter = (token) => ({ $in: [hashRefreshToken(token), token] });
+const getCookieOptions = (config, maxAge) => {
+  const secure = config?.production ?? process.env.NODE_ENV === 'production';
+  return { httpOnly: true, secure, sameSite: secure ? 'strict' : 'lax',
+    ...(maxAge !== undefined && { maxAge }) };
+};
 
-const issueTokens = (userId, config) => ({
-  accessToken: jwt.sign({ userId }, config.jwtSecret, { expiresIn: config.jwtExpiry || '15m' }),
-  refreshToken: jwt.sign({ userId }, config.jwtRefreshSecret, {
-    expiresIn: config.jwtRefreshExpiry || '7d',
-    jwtid: randomUUID()
-  })
-});
-
-const getCookieOptions = (maxAge) => ({
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
-  ...(maxAge !== undefined && { maxAge })
-});
-
-const writeAuthCookies = (res, tokens, maxAge) => {
-  res.cookie('authToken', tokens.accessToken, getCookieOptions(maxAge));
-  res.cookie('refreshToken', tokens.refreshToken, getCookieOptions(maxAge));
+const writeAuthCookies = (res, tokens, config) => {
+  const options = getCookieOptions(config, config.cookieMaxAge);
+  res.cookie('authToken', tokens.accessToken, options);
+  res.cookie('refreshToken', tokens.refreshToken, options);
 };
 
 const setAuthCookies = async (req, res, user) => {
   const config = req.app.locals.authConfig;
-  const tokens = issueTokens(user._id, config);
-  user.refreshToken = hashRefreshToken(tokens.refreshToken);
-  await user.save({ validateBeforeSave: false });
-  writeAuthCookies(res, tokens, config.cookieMaxAge);
+  const tokens = issueTokens(user._id, config, req.session?.passport?.user?.sid);
+  await startFamily(user._id, tokens.family);
+  writeAuthCookies(res, tokens, config);
+};
+
+const checkPassword = async (req, res, next) => {
+  const policy = req.app.locals.authConfig?.checkPassword;
+  try {
+    if (policy && await policy(req.body.password) !== true) {
+      const message = 'Choose a password that meets the password policy';
+      return res.status(400).json({ success: false, message, errors: [{ field: 'password', message }] });
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
 };
 
 // Middleware to check if user is authenticated
@@ -145,13 +144,14 @@ const isAuthenticated = (req, res, next) => {
 };
 
 // Password enrollment is available only to OAuth users who do not have one.
-router.post('/set-password', isAuthenticated, validateBody(setPasswordSchema), async (req, res, next) => {
+router.post('/set-password', isAuthenticated, validateBody(setPasswordSchema), checkPassword, async (req, res, next) => {
   try {
     const result = await User.enrollPassword(req.user.id, req.body.password);
     if (result.modifiedCount !== 1) {
       return res.status(409).json({ success: false, message: 'Password enrollment is unavailable' });
     }
-    res.clearCookie('refreshToken', getCookieOptions());
+    res.clearCookie('refreshToken', getCookieOptions(req.app.locals.authConfig));
+    res.clearCookie('authToken', getCookieOptions(req.app.locals.authConfig));
     res.json({ success: true, message: 'Password set successfully' });
   } catch (error) {
     next(error);
@@ -202,25 +202,11 @@ router.get('/github/callback',
 );
 
 // Sign up route
-router.post('/signup', validateBody(signupSchema), async (req, res) => {
+router.post('/signup', validateBody(signupSchema), checkPassword, async (req, res) => {
   try {
     const { username, email, password } = req.body;
 
-    // Check if user already exists
-    const existingUser = await User.findOne({
-      $or: [{ email }, { username }]
-    });
-
-    if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        message: 'User already exists',
-        errors: [
-          { field: 'email', message: 'Email is already registered' }
-        ]
-      });
-    }
-
+    // The unique indexes arbitrate races. Avoid a separate account lookup.
     // Create new user
     const user = new User({
       username,
@@ -230,19 +216,20 @@ router.post('/signup', validateBody(signupSchema), async (req, res) => {
 
     const config = req.app.locals.authConfig;
     const tokens = issueTokens(user._id, config);
-    user.refreshToken = hashRefreshToken(tokens.refreshToken);
+    user.authSessions = [tokens.family];
+    if (user.$locals) user.$locals.loginSid = tokens.family.sid;
     await user.save();
     // Log in the user after signup
     req.login(user, (err) => {
       if (err) {
-        console.error('Login error after signup:', err);
+        config.onEvent?.({ type: 'signup.session-failed' });
         return res.status(500).json({
           success: false,
           message: 'Error logging in after signup'
         });
       }
 
-      writeAuthCookies(res, tokens, config.cookieMaxAge);
+      writeAuthCookies(res, tokens, config);
       res.json({
         success: true,
         message: 'Signup successful',
@@ -251,9 +238,9 @@ router.post('/signup', validateBody(signupSchema), async (req, res) => {
     });
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(400).json({ success: false, message: 'User already exists' });
+      return res.status(400).json({ success: false, message: 'Unable to register with these details.' });
     }
-    console.error('Signup error:', error);
+    req.app.locals.authConfig?.onEvent?.({ type: 'signup.failed' });
     res.status(500).json({
       success: false,
       message: 'Error creating user',
@@ -299,17 +286,23 @@ router.post('/signin', validateBody(signinSchema), (req, res, next) => {
   })(req, res, next);
 });
 
-// Clear the active refresh credential only if it belongs to this request.
 router.post('/signout', (req, res, next) => {
   const refreshToken = req.cookies?.refreshToken;
+  const config = req.app.locals.authConfig;
+  const login = req.session?.passport?.user;
+  const credential = verifyToken(refreshToken, 'refresh', config) ||
+    verifyToken(req.cookies?.authToken, 'access', config);
   req.logout(async (error) => {
     if (error) return next(error);
-    res.clearCookie('authToken', getCookieOptions());
-    res.clearCookie('refreshToken', getCookieOptions());
     try {
-      if (typeof refreshToken === 'string' && refreshToken) {
-        await User.updateOne({ refreshToken: refreshFilter(refreshToken) }, { $unset: { refreshToken: 1 } });
+      if (login?.sid) await revokeFamily(login.id, login.sid);
+      if (credential?.sid && credential.sid !== login?.sid) {
+        await revokeFamily(credential.userId, credential.sid);
+      } else if (!credential?.sid && typeof refreshToken === 'string' && refreshToken) {
+        await User.updateOne({ refreshToken: legacyMatch(refreshToken) }, { $unset: { refreshToken: 1 } });
       }
+      res.clearCookie('authToken', getCookieOptions(config));
+      res.clearCookie('refreshToken', getCookieOptions(config));
       res.json({ success: true, message: 'Signed out successfully' });
     } catch (error) {
       next(error);
@@ -320,27 +313,10 @@ router.post('/signout', (req, res, next) => {
 router.post('/refresh-token', async (req, res, next) => {
   const token = req.cookies?.refreshToken || req.body?.refreshToken;
   const config = req.app.locals.authConfig;
-  const reject = () => res.status(401).json({ success: false, message: 'Invalid refresh token' });
-  if (typeof token !== 'string' || !token) return reject();
-
-  let userId;
   try {
-    ({ userId } = jwt.verify(token, config.jwtRefreshSecret, { algorithms: ['HS256'] }));
-  } catch {
-    return reject();
-  }
-  if (typeof userId !== 'string' || !userId) return reject();
-
-  try {
-    const tokens = issueTokens(userId, config);
-    // An expected-value update allows only one rotation to win, including on standalone MongoDB.
-    const result = await User.updateOne(
-      { _id: userId, refreshToken: refreshFilter(token) },
-      { $set: { refreshToken: hashRefreshToken(tokens.refreshToken) } }
-    );
-    if (result.modifiedCount !== 1) return reject();
-
-    writeAuthCookies(res, tokens, config.cookieMaxAge);
+    const tokens = await rotate(token, config);
+    if (!tokens) return res.status(401).json({ success: false, message: 'Invalid refresh token' });
+    writeAuthCookies(res, tokens, config);
     res.json({ success: true, message: 'Tokens refreshed successfully', accessToken: tokens.accessToken });
   } catch (error) {
     next(error);
@@ -355,4 +331,5 @@ router.get('/me', isAuthenticated, (req, res) => {
   });
 });
 
+router.setAuthCookies = setAuthCookies;
 module.exports = router;

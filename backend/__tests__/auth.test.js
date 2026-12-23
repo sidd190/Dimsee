@@ -5,6 +5,7 @@ const session = require('express-session');
 jest.mock('../models/User', () => {
   const User = jest.fn();
   User.findOne = jest.fn();
+  User.updateOne = jest.fn().mockResolvedValue({ matchedCount: 1 });
   return User;
 });
 jest.mock('passport', () => ({

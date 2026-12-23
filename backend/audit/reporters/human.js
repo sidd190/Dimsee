@@ -23,7 +23,7 @@ const ANSI = {
 function formatHumanReport(report = {}, options = {}) {
   const useColors = options.colors !== undefined
     ? options.colors
-    : (process.stdout && process.stdout.isTTY && !process.env.NO_COLOR);
+    : (process.stdout && process.stdout.isTTY && process.env.NO_COLOR === undefined);
 
   const c = useColors ? ANSI : {
     reset: '', bold: '', red: '', green: '', yellow: '', blue: '', cyan: '', gray: ''
@@ -37,6 +37,7 @@ function formatHumanReport(report = {}, options = {}) {
   lines.push(`${c.gray}${divider}${c.reset}`);
   lines.push(`Timestamp: ${report.timestamp || new Date().toISOString()}`);
 
+  if (report.preset) lines.push('Preset:    ' + report.preset);
   const counts = report.counts || { error: 0, warn: 0, info: 0 };
   const passed = report.passed !== false;
 

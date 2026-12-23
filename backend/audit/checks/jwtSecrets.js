@@ -1,7 +1,8 @@
 function checkJwtSecrets(config = {}, context = {}) {
   const severity = (context.env || process.env.NODE_ENV) === 'production' ? 'error' : 'warn';
-  const { jwtSecret = process.env.JWT_SECRET, jwtRefreshSecret = process.env.JWT_REFRESH_SECRET,
-    sessionSecret = process.env.SESSION_SECRET || jwtSecret } = config;
+  const env = context.resolved ? {} : process.env;
+  const { jwtSecret = env.JWT_SECRET, jwtRefreshSecret = env.JWT_REFRESH_SECRET,
+    sessionSecret = env.SESSION_SECRET } = config;
   const findings = [];
 
   function checkSecret(name, prefix, value) {
@@ -19,7 +20,17 @@ function checkJwtSecrets(config = {}, context = {}) {
 
   checkSecret('jwtSecret', 'jwt-secret', jwtSecret);
   checkSecret('jwtRefreshSecret', 'jwt-refresh-secret', jwtRefreshSecret);
-  if (sessionSecret !== jwtSecret) checkSecret('sessionSecret', 'session-secret', sessionSecret);
+  if (sessionSecret !== undefined || context.resolved) checkSecret('sessionSecret', 'session-secret', sessionSecret);
+  if (sessionSecret && (sessionSecret === jwtSecret || sessionSecret === jwtRefreshSecret)) {
+    findings.push({
+      id: 'session-secret-reused',
+      rule: 'distinct-jwt-secrets',
+      severity,
+      title: 'Separate session and token secrets',
+      message: 'The session secret duplicates a token secret.',
+      remediation: 'Provide an independent session secret or omit it to use the derived key.'
+    });
+  }
   if (jwtSecret && jwtSecret === jwtRefreshSecret) {
     findings.push({
       id: 'jwt-secrets-identical',

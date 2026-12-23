@@ -23,6 +23,14 @@ jobs:
       fail-fast: false
       matrix:
         node: [22, 24]
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017/tcp
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       HUSKY: '0'
     steps:
@@ -51,6 +59,13 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Check sessions and shared limits on MongoDB
+        env:
+          DIMSEE_TEST_MONGO_URI: mongodb://127.0.0.1:${{ job.services.mongo.ports[27017] }}
+        run: |
+          npm run test:mongodb
+          npm run test:tiers
 
       - name: Check package contents
         run: npm pack --dry-run --ignore-scripts

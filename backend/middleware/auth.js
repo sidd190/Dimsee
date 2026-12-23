@@ -1,35 +1,27 @@
-// backend/middleware/auth.js - Auth Middleware
-const jwt = require('jsonwebtoken');
+const { verifyToken, sessionFilter } = require('../services/credentials');
+const User = require('../models/User');
 
-// Express middleware that protects a route by verifying the `authToken` cookie
-// against the app's configured JWT secret. Attach it directly:
-//   app.get('/private', authMiddleware, handler)
-function authMiddleware(req, res, next) {
-  try {
-    const jwtSecret = req.app?.locals?.authConfig?.jwtSecret;
-    const authorization = req.headers?.authorization;
-    const bearer = typeof authorization === 'string' && /^Bearer +([^ ]+)$/i.exec(authorization);
-    const token = req.cookies?.authToken || bearer?.[1];
-
-    if (!token) {
-      return res.status(401).json({
-        success: false,
-        message: 'Access denied. No token provided.'
-      });
-    }
-
-    const decoded = jwt.verify(token, jwtSecret, { algorithms: ['HS256'] });
-    if (typeof decoded.userId !== 'string' || !decoded.userId) {
-      return res.status(401).json({ success: false, message: 'Invalid token' });
-    }
-    req.user = decoded;
-    next();
-  } catch (error) {
-    return res.status(401).json({
-      success: false,
-      message: 'Invalid token'
-    });
+async function authMiddleware(req, res, next) {
+  const config = req.app?.locals?.authConfig;
+  const authorization = req.headers?.authorization;
+  const bearer = typeof authorization === 'string' && /^Bearer +([^ ]+)$/i.exec(authorization);
+  const token = req.cookies?.authToken || bearer?.[1];
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Access denied. No token provided.' });
   }
+
+  const invalid = () => res.status(401).json({ success: false, message: 'Invalid token' });
+  const decoded = verifyToken(token, 'access', config);
+  if (!decoded) return invalid();
+  if (decoded.sid) {
+    try {
+      if (!await User.exists(sessionFilter(decoded.userId, decoded.sid))) return invalid();
+    } catch (error) {
+      return next(error);
+    }
+  }
+  req.user = decoded;
+  next();
 }
 
 module.exports = authMiddleware;

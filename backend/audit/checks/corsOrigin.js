@@ -1,5 +1,5 @@
 function checkCorsOrigin(config = {}, context = {}) {
-  const origin = config.corsOrigin === undefined
+  const origin = !context.resolved && config.corsOrigin === undefined
     ? process.env.CORS_ORIGIN || process.env.FRONTEND_URL
     : config.corsOrigin;
   const production = (context.env || process.env.NODE_ENV) === 'production';

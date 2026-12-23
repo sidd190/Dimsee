@@ -23,28 +23,42 @@ async function verify() {
     }).expect(200);
     assert.equal(signup.body.user.email, identity.email);
     assert.equal(signup.body.user.refreshToken, undefined);
-    const row = await User.findOne({ email: identity.email }).lean();
-    assert.match(row.refreshToken, /^[a-f0-9]{64}$/);
+    assert.equal(signup.body.user.authSessions, undefined);
+    const row = await User.findOne({ email: identity.email }).select('+authSessions').lean();
+    assert.equal(row.refreshToken, undefined);
+    assert.match(row.authSessions[0].digest, /^[a-f0-9]{64}$/);
     assert.notEqual(row.password, password);
 
     await browser.get('/api/auth/me').expect(200);
     await browser.get('/api/protected').expect(200);
+    const second = request.agent(app);
+    const signin = await second.post('/api/auth/signin').send(identity).expect(200);
     const refresh = signup.headers['set-cookie'].find(value => value.startsWith('refreshToken='));
     const cookie = refresh.split(';')[0];
     const responses = await Promise.all([1, 2].map(() =>
       request(app).post('/api/auth/refresh-token').set('Cookie', cookie)));
     assert.deepEqual(responses.map(result => result.status).sort(), [200, 401]);
 
-    await browser.post('/api/auth/signout').expect(200);
+    // A concurrent replay invalidates all descendants, including the
+    // winning response. An independent login must continue working.
+    const winner = responses.find(result => result.status === 200);
+    await request(app).get('/api/protected')
+      .set('Authorization', 'Bearer ' + winner.body.accessToken).expect(401);
     await browser.get('/api/auth/me').expect(401);
-    const signin = await browser.post('/api/auth/signin').send(identity).expect(200);
+    await browser.get('/api/protected').expect(401);
+    await second.get('/api/auth/me').expect(200);
+    await second.get('/api/protected').expect(200);
     const activeCookie = signin.headers['set-cookie']
       .find(value => value.startsWith('refreshToken=')).split(';')[0];
-    await browser.post('/api/auth/signout').expect(200);
+    const activeAccess = signin.headers['set-cookie']
+      .find(value => value.startsWith('authToken=')).split(';')[0];
+    await second.post('/api/auth/signout').expect(200);
+    await second.get('/api/auth/me').expect(401);
+    await request(app).get('/api/protected').set('Cookie', activeAccess).expect(401);
     await request(app).post('/api/auth/refresh-token').set('Cookie', activeCookie).expect(401);
     console.log('MongoDB auth smoke passed: signup, session, protected route, concurrent refresh, signin and signout.');
   } finally {
-    if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
+    if (mongoose.connection.readyState === 1 && mongoose.connection.name === url.pathname.slice(1)) await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   }
 }

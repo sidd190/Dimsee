@@ -27,8 +27,13 @@ it('migrates a legacy token and allows a single concurrent winner', async () => 
   const legacyToken = jwt.sign({ userId }, config.jwtRefreshSecret, { expiresIn: '1m' });
   let stored = legacyToken;
   jest.spyOn(User, 'updateOne').mockImplementation(async (filter, update) => {
-    if (!filter.refreshToken.$in.includes(stored)) return { modifiedCount: 0 };
-    stored = update.$set.refreshToken;
+    if (filter.refreshToken) {
+      if (!filter.refreshToken.$in.includes(stored)) return { modifiedCount: 0 };
+      stored = update.$push.authSessions.$each[0].digest;
+    } else {
+      if (filter.authSessions.$elemMatch.digest !== stored) return { modifiedCount: 0 };
+      stored = update.$set['authSessions.$'].digest;
+    }
     return { modifiedCount: 1 };
   });
   const api = request(createApp());

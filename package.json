@@ -40,7 +40,8 @@
     "prepublishOnly": "npm test && npm run build",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test:mongodb": "node scripts/check-mongodb.cjs"
+    "test:mongodb": "node scripts/check-mongodb.cjs",
+    "test:tiers": "node scripts/check-tiers.cjs"
   },
   "jest": {
     "testPathIgnorePatterns": [

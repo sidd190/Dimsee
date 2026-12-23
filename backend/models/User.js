@@ -24,10 +24,21 @@ const userSchema = new mongoose.Schema({
     },
     minlength: 6
   },
+  authSessions: {
+    type: [{
+      _id: false,
+      sid: { type: String, required: true },
+      digest: { type: String, required: true },
+      expiresAt: { type: Date, required: true }
+    }],
+    select: false,
+    default: undefined
+  },
+  // Kept only for migration of earlier installations.
   refreshToken: {
     type: String,
     index: true
-  }, // For refreshtokens to generate new accesstokens
+  },
   googleId: {
     type: String,
     sparse: true,
@@ -69,6 +80,7 @@ userSchema.methods.setPassword = async function(password) {
   this.password = password;
   this.hasPassword = true;
   this.refreshToken = undefined;
+  this.authSessions = [];
   await this.save();
 };
 
@@ -76,7 +88,7 @@ userSchema.statics.enrollPassword = async function(id, password) {
   const hash = await bcrypt.hash(password, 10);
   return this.updateOne(
     { _id: id, hasPassword: false },
-    { $set: { password: hash, hasPassword: true }, $unset: { refreshToken: 1 } }
+    { $set: { password: hash, hasPassword: true }, $unset: { refreshToken: 1, authSessions: 1 } }
   );
 };
 
@@ -90,6 +102,7 @@ userSchema.methods.toJSON = function() {
   const user = this.toObject();
   delete user.password;
   delete user.refreshToken;
+  delete user.authSessions;
   return user;
 };
 
