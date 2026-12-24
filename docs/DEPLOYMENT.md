@@ -1,6 +1,6 @@
-# Deploying Dimsee from this branch
+# Deploying Dimsee
 
-These APIs target the repository build. The 0.6.9 registry archive predates this work. Run `npm ci`, `npm run build` and `npm pack --ignore-scripts`, then install that archive in the server and client. See the [consumer examples](../examples/README.md).
+These APIs need Dimsee 0.7.0 or newer. Install it with `npm install dimsee` in the server and client. To test a checkout of the repository instead, see the [consumer examples](../examples/README.md).
 
 ## Choose a tier
 

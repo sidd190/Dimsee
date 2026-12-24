@@ -10,9 +10,9 @@
 
 Stand up a secure backend with a single `createAuthBackend()` call, drop an `<AuthForm />` into your React app, and you have working authentication in minutes. See [CONTRIBUTING.md](CONTRIBUTING.md) to get involved, [SECURITY.md](SECURITY.md) for the security policy, and [MFA.md](MFA.md) for MFA enrollment and recovery specifications.
 
-## Repository build
+## Upgrading
 
-The [deployment guide](docs/DEPLOYMENT.md) covers the prototype, production and scale presets, runtime audits, email sign-in, MongoDB references and session migration. These changes are ahead of npm 0.6.9. Use the [packed examples](examples/README.md) to test this checkout.
+The [deployment guide](docs/DEPLOYMENT.md) covers the prototype, production and scale presets, runtime audits, email sign-in, MongoDB references and session migration. Coming from 0.6.x, read the [migration guide](MIGRATION.md) first. To test a checkout of this repository, use the [packed examples](examples/README.md).
 
 ## Presets and secure setup
 
@@ -436,6 +436,6 @@ The library supports Node.js 22 and newer. For a local database smoke test after
 
 ## Check production settings before starting the server
 
-After installing a package built from this branch, run `npx dimsee audit` in the same environment as your server. Use `npx dimsee audit --json` for CI. From this checkout, run `npm run build` and then `node scripts/dimsee.cjs audit`.
+Run `npx dimsee audit` in the same environment as your server. Use `npx dimsee audit --json` for CI. From this checkout, run `npm run build` and then `node scripts/dimsee.cjs audit`.
 
 The CLI reads exported `JWT_SECRET`, `JWT_REFRESH_SECRET`, optional `SESSION_SECRET`, and `CORS_ORIGIN` (falling back to `FRONTEND_URL`). It always evaluates production rules. It reads no application code and opens no database connection. Exit status 0 means the settings passed, 1 means a policy failure, and 2 means invalid arguments. For credentials supplied through code, call `audit(config, { env: 'production' })` instead.

@@ -19,7 +19,7 @@ This document outlines breaking changes, deprecations, and upgrade steps between
 - **New behavior**: `POST /api/auth/signup` and `POST /api/auth/signin` are strictly validated with Zod:
   - Username: 3 to 20 characters, alphanumeric and underscores only (`^[a-zA-Z0-9_]+$`).
   - Email: Valid RFC 5322 format via Zod `.email()`.
-  - Password: Minimum 6 characters with uppercase, lowercase, and numeric complexity.
+  - Password: At least 12 characters and at most 72 UTF-8 bytes. Existing passwords keep working.
 - **Action Required**: Client forms should validate against these rules before submission to ensure consistent UX. Error payloads now reliably return `{ success: false, message: 'Validation failed', errors: [{ field: string, message: string }] }`.
 
 ### 3. Removal of Import-Time Passport Side Effects
@@ -60,7 +60,7 @@ This document outlines breaking changes, deprecations, and upgrade steps between
 
 If you encounter issues during migration, please open an issue on the [Dimsee GitHub repository](https://github.com/sidd190/Dimsee/issues) or consult our [Discord Community](https://discord.gg/dimsee).
 
-## Local release integration
+## Also changed in v0.7.0
 
 - Set distinct `JWT_SECRET` and `JWT_REFRESH_SECRET` values with at least 32 random bytes each and use an exact HTTPS frontend origin in production. Set `trustProxy` to match your deployment when using a TLS-terminating proxy.
 - Configure OAuth providers on the Express server. Previously linked accounts retain access. New accounts use provider identity and require a verified email. Email matches alone no longer link accounts.
